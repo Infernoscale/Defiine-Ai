@@ -19,6 +19,7 @@ type registerRequest struct {
 type loginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+	Role     string `json:"role,omitempty"`
 }
 
 func isValidEmail(email string) bool {
@@ -82,7 +83,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, user, err := s.store.LoginUser(req.Email, req.Password)
+	token, user, err := s.store.LoginUserForRole(req.Email, req.Password, req.Role)
 	if err != nil {
 		if errors.Is(err, store.ErrOAuthAccountGoogle) {
 			writeError(w, http.StatusConflict, "oauth_account_google", "This account was created with Google login. Please sign in using Google.")

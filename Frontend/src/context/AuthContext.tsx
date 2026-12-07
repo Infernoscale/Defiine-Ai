@@ -34,7 +34,7 @@ interface AuthContextValue {
   openAuthModal: (mode?: AuthModalMode) => void;
   closeAuthModal: () => void;
   setAuthModalMode: (mode: AuthModalMode) => void;
-  login: (email: string, password: string) => Promise<AuthUser>;
+  login: (email: string, password: string, role?: UserRole) => Promise<AuthUser>;
   loginWithOAuth: (provider: 'google' | 'github', role: UserRole) => Promise<AuthUser | null>;
   completeGoogleOAuth: (code: string, state: string) => Promise<AuthUser>;
   completeGitHubOAuth: (code: string, state: string) => Promise<AuthUser>;
@@ -122,8 +122,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsAuthModalOpen(false);
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const res = await loginUser({ email, password });
+  const login = useCallback(async (email: string, password: string, role?: UserRole) => {
+    const res = await loginUser({ email, password, role });
     writeStoredToken(res.token);
     setToken(res.token);
     setUser(res.user);

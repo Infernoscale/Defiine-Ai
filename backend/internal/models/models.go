@@ -104,35 +104,77 @@ type RequisitionSummary struct {
 
 // User represents an authenticated Define.ai account (candidate or recruiter).
 type User struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Email        string `json:"email"`
-	Role         string `json:"role"`
-	Company      string `json:"company,omitempty"`
-	AuthProvider string `json:"authProvider,omitempty"`
-	PasswordHash string `json:"-"`
-	CreatedAt    string `json:"createdAt"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Email        string   `json:"email"`
+	Role         string   `json:"role"`
+	Roles        []string `json:"roles,omitempty"`
+	Company      string   `json:"company,omitempty"`
+	AuthProvider string   `json:"authProvider,omitempty"`
+	PasswordHash string   `json:"-"`
+	CreatedAt    string   `json:"createdAt"`
 }
 
 // StoredUser wraps User with passwordHash persisted only in store.json (never API JSON).
 type StoredUser struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Email        string `json:"email"`
-	Role         string `json:"role"`
-	Company      string `json:"company,omitempty"`
-	AuthProvider string `json:"authProvider,omitempty"`
-	PasswordHash string `json:"passwordHash"`
-	CreatedAt    string `json:"createdAt"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Email        string   `json:"email"`
+	Role         string   `json:"role"`
+	Roles        []string `json:"roles,omitempty"`
+	Company      string   `json:"company,omitempty"`
+	AuthProvider string   `json:"authProvider,omitempty"`
+	PasswordHash string   `json:"passwordHash"`
+	CreatedAt    string   `json:"createdAt"`
+}
+
+// HasRole reports whether the user account is enabled for the given role.
+func (u StoredUser) HasRole(role string) bool {
+	if u.Role == role {
+		return true
+	}
+	for _, r := range u.Roles {
+		if r == role {
+			return true
+		}
+	}
+	return false
+}
+
+// EnsureRole adds role to u.Roles if not already present.
+func (u *StoredUser) EnsureRole(role string) {
+	if role != "recruiter" && role != "candidate" {
+		return
+	}
+	if u.Role != "" && !u.hasExplicitRole(u.Role) {
+		u.Roles = append(u.Roles, u.Role)
+	}
+	if !u.hasExplicitRole(role) {
+		u.Roles = append(u.Roles, role)
+	}
+}
+
+func (u StoredUser) hasExplicitRole(role string) bool {
+	for _, r := range u.Roles {
+		if r == role {
+			return true
+		}
+	}
+	return false
 }
 
 // ToPublic converts a StoredUser to a safe API User struct without PasswordHash.
 func (u StoredUser) ToPublic() User {
+	roles := append([]string(nil), u.Roles...)
+	if len(roles) == 0 && u.Role != "" {
+		roles = []string{u.Role}
+	}
 	return User{
 		ID:           u.ID,
 		Name:         u.Name,
 		Email:        u.Email,
 		Role:         u.Role,
+		Roles:        roles,
 		Company:      u.Company,
 		AuthProvider: u.AuthProvider,
 		CreatedAt:    u.CreatedAt,

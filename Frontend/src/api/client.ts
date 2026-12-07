@@ -107,6 +107,7 @@ export async function registerUser(payload: {
 export async function loginUser(payload: {
   email: string;
   password: string;
+  role?: UserRole;
 }): Promise<AuthResponse> {
   return requestJSON('/api/auth/login', {
     method: 'POST',
