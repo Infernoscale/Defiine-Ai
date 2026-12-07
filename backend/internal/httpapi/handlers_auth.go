@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"defineai-backend/internal/models"
 	"defineai-backend/internal/store"
 )
 
@@ -157,4 +158,77 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": user})
+}
+
+func (s *Server) handleUpdateCompanyProfile(w http.ResponseWriter, r *http.Request) {
+	user, _, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	if user.Role != "recruiter" {
+		writeError(w, http.StatusForbidden, "forbidden", "Only company accounts can complete company onboarding.")
+		return
+	}
+
+	var req models.CompanyProfile
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON.")
+		return
+	}
+
+	req.CompanyName = strings.TrimSpace(req.CompanyName)
+	req.CompanySize = strings.TrimSpace(req.CompanySize)
+	req.GSTNumber = strings.TrimSpace(req.GSTNumber)
+	req.CompanyEmail = strings.TrimSpace(req.CompanyEmail)
+	req.ContactNumber = strings.TrimSpace(req.ContactNumber)
+	req.AddressLine1 = strings.TrimSpace(req.AddressLine1)
+	req.AddressLine2 = strings.TrimSpace(req.AddressLine2)
+	req.Address = strings.TrimSpace(req.Address)
+	if req.AddressLine1 == "" && req.Address != "" {
+		req.AddressLine1 = req.Address
+	}
+	if req.Address == "" {
+		if req.AddressLine2 != "" {
+			req.Address = req.AddressLine1 + ", " + req.AddressLine2
+		} else {
+			req.Address = req.AddressLine1
+		}
+	}
+	req.Country = strings.TrimSpace(req.Country)
+	req.OfficialWebsite = strings.TrimSpace(req.OfficialWebsite)
+	req.CompanyLogo = strings.TrimSpace(req.CompanyLogo)
+	req.IndustryType = strings.TrimSpace(req.IndustryType)
+	req.FoundedYear = strings.TrimSpace(req.FoundedYear)
+	req.LinkedInProfile = strings.TrimSpace(req.LinkedInProfile)
+	req.CompanyDescription = strings.TrimSpace(req.CompanyDescription)
+
+	if req.CompanyName == "" ||
+		req.CompanySize == "" ||
+		req.CompanyEmail == "" ||
+		req.ContactNumber == "" ||
+		req.AddressLine1 == "" ||
+		req.Country == "" ||
+		req.OfficialWebsite == "" ||
+		req.CompanyLogo == "" ||
+		req.IndustryType == "" ||
+		req.FoundedYear == "" ||
+		req.LinkedInProfile == "" ||
+		req.CompanyDescription == "" {
+		writeError(w, http.StatusBadRequest, "validation_error", "All company onboarding fields are required.")
+		return
+	}
+	if req.HasGST && req.GSTNumber == "" {
+		writeError(w, http.StatusBadRequest, "validation_error", "GST number is required when GST is enabled.")
+		return
+	}
+	if !req.HasGST {
+		req.GSTNumber = ""
+	}
+
+	updated, err := s.store.UpdateCompanyProfile(user.ID, req)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "update_failed", "Failed to save company profile.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": updated})
 }

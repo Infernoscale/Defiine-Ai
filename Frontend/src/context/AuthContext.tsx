@@ -17,8 +17,9 @@ import {
   registerUser,
   startGitHubOAuth,
   startGoogleOAuth,
+  updateCompanyProfile,
 } from '../api/client';
-import type { AuthUser, UserRole } from '../types/domain';
+import type { AuthUser, CompanyProfile, UserRole } from '../types/domain';
 
 export const AUTH_TOKEN_STORAGE_KEY = 'defineai_auth_token_v1';
 
@@ -45,6 +46,7 @@ interface AuthContextValue {
     role: UserRole;
     company?: string;
   }) => Promise<AuthUser>;
+  saveCompanyProfile: (profile: CompanyProfile) => Promise<AuthUser>;
   logout: () => Promise<void>;
 }
 
@@ -212,6 +214,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [token]);
 
+  const saveCompanyProfile = useCallback(
+    async (profile: CompanyProfile): Promise<AuthUser> => {
+      if (!token) {
+        throw new Error('You must be signed in to save company details.');
+      }
+      const res = await updateCompanyProfile(token, profile);
+      setUser(res.user);
+      return res.user;
+    },
+    [token]
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -228,6 +242,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       completeGoogleOAuth,
       completeGitHubOAuth,
       register,
+      saveCompanyProfile,
       logout,
     }),
     [
@@ -243,6 +258,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       completeGoogleOAuth,
       completeGitHubOAuth,
       register,
+      saveCompanyProfile,
       logout,
     ]
   );

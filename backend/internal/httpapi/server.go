@@ -72,6 +72,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/auth/github/callback", s.handleGitHubOAuthCallback)
 	s.mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	s.mux.HandleFunc("GET /api/auth/me", s.handleMe)
+	s.mux.HandleFunc("PUT /api/auth/company-profile", s.handleUpdateCompanyProfile)
 
 	// Public Templates
 	s.mux.HandleFunc("GET /api/templates", s.handleListTemplates)

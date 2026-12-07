@@ -1159,3 +1159,28 @@ func (s *Store) SaveContactMessage(name, email, message string) (models.ContactM
 	}
 	return msg, nil
 }
+
+// UpdateCompanyProfile saves onboarding details for a recruiter/company account.
+func (s *Store) UpdateCompanyProfile(userID string, profile models.CompanyProfile) (models.User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.users {
+		if s.users[i].ID == userID {
+			if s.users[i].Role != "recruiter" {
+				return models.User{}, errors.New("only company accounts can update company profile")
+			}
+			if strings.TrimSpace(profile.CompletedAt) == "" {
+				profile.CompletedAt = time.Now().UTC().Format(time.RFC3339)
+			}
+			s.users[i].Company = strings.TrimSpace(profile.CompanyName)
+			profileCopy := profile
+			s.users[i].CompanyProfile = &profileCopy
+			if err := s.persistLocked(); err != nil {
+				return models.User{}, err
+			}
+			return s.users[i].ToPublic(), nil
+		}
+	}
+	return models.User{}, ErrNotFound
+}

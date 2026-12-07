@@ -164,6 +164,17 @@ export async function logoutUser(token: string): Promise<{ ok: boolean }> {
   });
 }
 
+export async function updateCompanyProfile(
+  token: string,
+  payload: import('../types/domain').CompanyProfile
+): Promise<{ user: AuthUser }> {
+  return requestJSON('/api/auth/company-profile', {
+    method: 'PUT',
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function fetchCurrentUser(token: string): Promise<{ user: AuthUser }> {
   return requestJSON('/api/auth/me', { token });
 }
