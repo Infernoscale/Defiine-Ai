@@ -1,0 +1,275 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+
+	"defineai-backend/internal/models"
+	"defineai-backend/internal/store"
+)
+
+func (s *Server) handleRecruiterDashboard(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRecruiterAccess(w, r) {
+		return
+	}
+	tpls, cands, reqs, vs := s.store.GetDashboard()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"templates":     tpls,
+		"candidates":    cands,
+		"requisitions":  reqs,
+		"voiceSettings": vs,
+	})
+}
+
+func (s *Server) handleListRequisitions(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRecruiterAccess(w, r) {
+		return
+	}
+	_, _, reqs, _ := s.store.GetDashboard()
+	writeJSON(w, http.StatusOK, map[string]any{"requisitions": reqs})
+}
+
+func (s *Server) handleCreateOrUpdateRequisition(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRecruiterAccess(w, r) {
+		return
+	}
+
+	var raw map[string]json.RawMessage
+	if err := decodeJSON(r, &raw); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON.")
+		return
+	}
+
+	if tplIDRaw, ok := raw["templateId"]; ok {
+		var tplID string
+		_ = json.Unmarshal(tplIDRaw, &tplID)
+		var openPos int
+		if opRaw, ok := raw["openPositions"]; ok {
+			_ = json.Unmarshal(opRaw, &openPos)
+		}
+		reqSum, tpl, err := s.store.UpdateRequisitionPositions(tplID, openPos)
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				writeError(w, http.StatusNotFound, "template_not_found", "Requisition template not found.")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "requisition_update_failed", "Failed to update requisition.")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"requisition": reqSum,
+			"template":    tpl,
+		})
+		return
+	}
+
+	rawBytes, _ := json.Marshal(raw)
+	var tpl models.InterviewTemplate
+	if err := json.Unmarshal(rawBytes, &tpl); err != nil || strings.TrimSpace(tpl.RoleTitle) == "" || len(tpl.Questions) == 0 {
+		writeError(w, http.StatusBadRequest, "invalid_template", "Provide either templateId or a valid template with roleTitle and questions.")
+		return
+	}
+	saved, isNew, err := s.store.UpsertTemplate(tpl)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "requisition_create_failed", "Failed to create requisition.")
+		return
+	}
+	_, cands, _, _ := s.store.GetDashboard()
+	reqs := store.ComputeRequisitions([]models.InterviewTemplate{saved}, cands)
+	status := http.StatusOK
+	if isNew {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, map[string]any{
+		"requisition": reqs[0],
+		"template":    saved,
+	})
+}
+
+func (s *Server) handlePatchRequisition(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRecruiterAccess(w, r) {
+		return
+	}
+	id := r.PathValue("id")
+	var body struct {
+		OpenPositions int `json:"openPositions"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON.")
+		return
+	}
+	reqSum, _, err := s.store.UpdateRequisitionPositions(id, body.OpenPositions)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "requisition_not_found", "Requisition not found.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "requisition_patch_failed", "Failed to update requisition.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"requisition": reqSum})
+}
+
+func (s *Server) handleListCandidates(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRecruiterAccess(w, r) {
+		return
+	}
+	q := r.URL.Query()
+	cands := s.store.ListCandidates(q.Get("roleId"), q.Get("status"), q.Get("q"))
+	writeJSON(w, http.StatusOK, map[string]any{"candidates": cands})
+}
+
+func (s *Server) handlePatchCandidate(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRecruiterAccess(w, r) {
+		return
+	}
+	id := r.PathValue("id")
+	var body struct {
+		Status         *string `json:"status"`
+		RecruiterNotes *string `json:"recruiterNotes"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON.")
+		return
+	}
+	if body.Status != nil && !models.ValidCandidateStatuses[*body.Status] {
+		writeError(w, http.StatusBadRequest, "invalid_status", "Invalid candidate status.")
+		return
+	}
+	updated, err := s.store.UpdateCandidate(id, body.Status, body.RecruiterNotes)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "candidate_not_found", "Candidate not found.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "candidate_patch_failed", "Failed to update candidate.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"candidate": updated})
+}
+
+func (s *Server) handleListScorecards(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRecruiterAccess(w, r) {
+		return
+	}
+	candID := r.URL.Query().Get("candidateId")
+	cands := s.store.ListCandidates("", "", "")
+	if candID != "" {
+		filtered := make([]models.CandidateRecord, 0, 1)
+		for _, c := range cands {
+			if c.ID == candID {
+				filtered = append(filtered, c)
+			}
+		}
+		cands = filtered
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"scorecards": cands})
+}
+
+func (s *Server) handleCreateScorecard(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRecruiterAccess(w, r) {
+		return
+	}
+	var cand models.CandidateRecord
+	if err := decodeJSON(r, &cand); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON.")
+		return
+	}
+	if strings.TrimSpace(cand.Name) == "" || strings.TrimSpace(cand.Email) == "" {
+		writeError(w, http.StatusBadRequest, "invalid_candidate", "Candidate name and email are required.")
+		return
+	}
+	saved, err := s.store.CreateScorecard(cand)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "scorecard_create_failed", "Failed to save scorecard.")
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"candidate": saved})
+}
+
+func (s *Server) handleRecruiterListTemplates(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRecruiterAccess(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"templates": s.store.ListTemplates()})
+}
+
+func (s *Server) handleRecruiterUpsertTemplate(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRecruiterAccess(w, r) {
+		return
+	}
+	var tpl models.InterviewTemplate
+	if err := decodeJSON(r, &tpl); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON.")
+		return
+	}
+	if strings.TrimSpace(tpl.RoleTitle) == "" || len(tpl.Questions) == 0 {
+		writeError(w, http.StatusBadRequest, "invalid_template", "roleTitle and at least one question are required.")
+		return
+	}
+	saved, isNew, err := s.store.UpsertTemplate(tpl)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "template_save_failed", "Failed to save template.")
+		return
+	}
+	status := http.StatusOK
+	if isNew {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, map[string]any{"template": saved})
+}
+
+func (s *Server) handleRecruiterDeleteTemplate(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRecruiterAccess(w, r) {
+		return
+	}
+	id := r.PathValue("id")
+	if err := s.store.DeleteTemplate(id); err != nil {
+		switch {
+		case errors.Is(err, store.ErrLastTemplate):
+			writeError(w, http.StatusBadRequest, "last_template", "Cannot delete the last remaining template.")
+		case errors.Is(err, store.ErrNotFound):
+			writeError(w, http.StatusNotFound, "template_not_found", "Template not found.")
+		default:
+			writeError(w, http.StatusInternalServerError, "template_delete_failed", "Failed to delete template.")
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deletedId": id})
+}
+
+func (s *Server) handleUpdateVoiceSettings(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRecruiterAccess(w, r) {
+		return
+	}
+	var patch map[string]json.RawMessage
+	if err := decodeJSON(r, &patch); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON.")
+		return
+	}
+	vs, err := s.store.UpdateVoiceSettings(patch)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "voice_settings_failed", "Failed to update voice settings.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"voiceSettings": vs})
+}
+
+func (s *Server) handleResetDemo(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRecruiterAccess(w, r) {
+		return
+	}
+	tpls, cands, reqs, vs, err := s.store.ResetDemoData()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "reset_failed", "Failed to reset demo data.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"templates":     tpls,
+		"candidates":    cands,
+		"requisitions":  reqs,
+		"voiceSettings": vs,
+	})
+}

@@ -1,0 +1,13 @@
+# Local secrets & OAuth credentials
+env/
+.env
+.env.*
+client_secret_*.json
+
+# Dependencies & build outputs
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.log
+.DS_Store
