@@ -13,6 +13,7 @@ import (
 // Server wires the Define.ai REST JSON API using Go 1.22+ ServeMux routing.
 type Server struct {
 	store            *store.Store
+	s3               *store.S3Backend
 	strictAuth       bool
 	corsOrigin       string
 	googleOAuth      GoogleOAuthConfig
@@ -28,6 +29,7 @@ type Config struct {
 	GoogleOAuth      GoogleOAuthConfig
 	GitHubOAuth      GitHubOAuthConfig
 	OAuthStateSecret string
+	S3               *store.S3Backend
 }
 
 // NewServer constructs a configured HTTP API handler.
@@ -39,6 +41,7 @@ func NewServer(st *store.Store, cfg Config) *Server {
 	}
 	s := &Server{
 		store:            st,
+		s3:               cfg.S3,
 		strictAuth:       cfg.StrictAuth,
 		corsOrigin:       cfg.CORSOrigin,
 		googleOAuth:      cfg.GoogleOAuth,
@@ -94,6 +97,11 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("DELETE /api/recruiter/templates/{id}", s.handleRecruiterDeleteTemplate)
 	s.mux.HandleFunc("PUT /api/recruiter/voice-settings", s.handleUpdateVoiceSettings)
 	s.mux.HandleFunc("POST /api/recruiter/reset", s.handleResetDemo)
+
+	// S3 Media Storage (company logos, candidate logos, resumes, interview recordings)
+	s.mux.HandleFunc("POST /api/media/upload", s.handleMediaUpload)
+	s.mux.HandleFunc("GET /api/media/file", s.handleMediaFile)
+	s.mux.HandleFunc("GET /api/media/list", s.handleMediaList)
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {

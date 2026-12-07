@@ -141,6 +141,7 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
+  roles?: UserRole[];
   company?: string;
   createdAt: string;
 }
