@@ -4,6 +4,7 @@ import { sampleCareer } from '../../data/sampleCareer';
 import { SharedCareerDetails } from '../profile/CareerSections';
 import type { AccountProfile, SharedCareerProfile } from '../../types/profile';
 import { RecordAvatar } from './RecordAvatar';
+import './candidate-review.css';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -37,7 +38,9 @@ interface CandidateScorecardDrawerProps {
   voiceSettings: VoiceSettings;
   onClose: () => void;
   onUpdateStatus: (candidateId: string, status: CandidateStatus) => void;
-  onUpdateNotes: (candidateId: string, recruiterNotes: string) => void;
+  onUpdateNotes: (candidateId: string, recruiterNotes: string) => Promise<void>;
+  applications: CandidateRecord[];
+  onSelectApplication: (id:string) => void;
   returnFocusRef: React.RefObject<HTMLElement | null>;
 }
 
@@ -76,6 +79,8 @@ export function CandidateScorecardDrawer({
   onClose,
   onUpdateStatus,
   onUpdateNotes,
+  applications,
+  onSelectApplication,
   returnFocusRef,
 }: CandidateScorecardDrawerProps) {
   const { token } = useAuth();
@@ -112,6 +117,10 @@ export function CandidateScorecardDrawer({
   const isMountedRef = useRef(true);
   const playbackRunIdRef = useRef(0);
 
+  const [tab, setTab] = useState<'profile'|'applications'|'history'|'scorecard'|'notes'>('profile');
+  const bodyRef=useRef<HTMLDivElement>(null);
+  const [notesBusy,setNotesBusy]=useState(false);
+  const [notesError,setNotesError]=useState('');
   const [notesDraft, setNotesDraft] = useState('');
   const [notesSavedBanner, setNotesSavedBanner] = useState(false);
 
@@ -135,6 +144,7 @@ export function CandidateScorecardDrawer({
     if (candidate) {
       setNotesDraft(candidate.recruiterNotes);
       setNotesSavedBanner(false);
+      setNotesError('');setNotesBusy(false);setTab('profile');
     }
     // Stop any turn audio when switching candidate or closing drawer
     playbackRunIdRef.current += 1;
@@ -261,15 +271,15 @@ export function CandidateScorecardDrawer({
     setPlaybackProgress(0);
   };
 
-  const handleSaveNotes = () => {
-    if (!candidate) return;
-    onUpdateNotes(candidate.id, notesDraft);
-    setNotesSavedBanner(true);
-    setTimeout(() => {
-      if (isMountedRef.current) {
-        setNotesSavedBanner(false);
-      }
-    }, 2400);
+  const handleSaveNotes = async () => {
+    if (!candidate || notesBusy) return;
+    setNotesBusy(true);setNotesError('');setNotesSavedBanner(false);
+    try {
+      await onUpdateNotes(candidate.id, notesDraft);
+      if(isMountedRef.current)setNotesSavedBanner(true);
+    } catch(err) {
+      if(isMountedRef.current)setNotesError(err instanceof Error?err.message:'Unable to save notes.');
+    } finally { if(isMountedRef.current)setNotesBusy(false); }
   };
 
   const handleCloseDrawer = () => {
@@ -277,6 +287,8 @@ export function CandidateScorecardDrawer({
     onClose();
   };
 
+  const related = candidate ? applications.filter(a=>candidate.applicantId ? a.applicantId===candidate.applicantId : a.id===candidate.id || (token==='preview-recruiter' && a.email.toLowerCase()===candidate.email.toLowerCase())) : [];
+  const selectTab=(next:typeof tab)=>{handleStopTurnAudio();setTab(next);bodyRef.current?.scrollTo?.({top:0});};
   return (
     <AnimatePresence>
       {candidate && (
@@ -390,8 +402,17 @@ export function CandidateScorecardDrawer({
               </div>
             </div>
 
+            <nav className="candidate-review-tabs" aria-label="Candidate review sections">
+              {([['profile','Profile'],['applications','Applications'],['history','Interview history'],['scorecard','Scorecard'],['notes','Recruiter notes']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>selectTab(id)}>{label}</button>)}
+            </nav>
             {/* Scrollable Body */}
-            <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6 space-y-5">
+            <div ref={bodyRef} className="candidate-review-body flex-1 min-h-0 overflow-y-auto px-5 py-5 sm:px-6 space-y-5">
+              {tab==='profile' && <>
+              <dl className="candidate-review-metrics">
+                <div><dt>Applications</dt><dd>{related.length}</dd></div>
+                <div><dt>Completed interviews</dt><dd>{related.filter(a=>Boolean(a.interviewedAt)).length}</dd></div>
+                <div><dt>Upcoming</dt><dd>{related.filter(a=>a.interviewSchedule&&!a.interviewedAt&&a.status!=='Rejected'&&Date.parse(a.interviewSchedule.startsAt)>Date.now()).length}</dd></div>
+              </dl>
               <section className="career-review-panel">
                 <h3>Professional profile</h3>
                 {!currentCareer ? <p role="status" className="career-empty">Loading profile…</p>
@@ -399,6 +420,12 @@ export function CandidateScorecardDrawer({
                   : currentCareer.profile ? <SharedCareerDetails profile={currentCareer.profile}/>
                   : <p className="career-empty">No professional profile was shared for this application.</p>}
               </section>
+              </>}
+              {tab==='applications' && <section className="career-review-panel"><h3>Applications with your hiring team</h3>
+                <div className="candidate-review-history">{related.map(a=><button type="button" key={a.id} aria-current={a.id===candidate.id?'true':undefined} onClick={()=>onSelectApplication(a.id)}><span><strong>{a.roleTitle}</strong><small>Applied {new Date(a.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</small></span><StatusPill status={a.status}/></button>)}</div>
+                <dl className="candidate-review-dates"><div><dt>Applied</dt><dd>{new Date(candidate.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</dd></div><div><dt>Current status</dt><dd>{candidate.status}</dd></div></dl>
+              </section>}
+              {tab==='scorecard' && <>
               <div className="career-review-analytics">
                 <h3>Interview analytics</h3>
                 <div><span>Overall score</span><strong>{candidate.interviewedAt ? candidate.overallScore + '%' : '—'}</strong></div>
@@ -516,6 +543,12 @@ export function CandidateScorecardDrawer({
               </div>
 
               </> : <p className="text-sm">Interview scores will appear after the candidate completes an interview.</p>}
+              </>}
+              {tab==='history' && <>
+              <section className="career-review-panel"><h3>Interview history</h3><div className="candidate-review-history">
+                {related.filter(a=>a.interviewedAt||a.interviewSchedule).map(a=><button type="button" key={a.id} aria-current={a.id===candidate.id?'true':undefined} onClick={()=>onSelectApplication(a.id)}><span><strong>{a.roleTitle}</strong><small>{a.interviewedAt?'Completed '+new Date(a.interviewedAt).toLocaleString('en-GB'):a.interviewSchedule?'Scheduled '+new Date(a.interviewSchedule.startsAt).toLocaleString('en-GB'):'Not scheduled'}</small></span><span>{a.interviewedAt?a.overallScore+'%':a.status==='Rejected'?'Rejected':'Scheduled'}</span></button>)}
+                {!related.some(a=>a.interviewedAt||a.interviewSchedule)&&<p className="career-empty">No interviews have been scheduled or completed.</p>}
+              </div></section>
               {/* Full Q&A Transcript with TTS Replay */}
               <div className="surface-card rounded-3xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -642,8 +675,8 @@ export function CandidateScorecardDrawer({
                 )}
               </div>
 
-              {/* Editable Recruiter Notes */}
-              <div className="surface-card rounded-3xl p-5 space-y-3">
+              </>}
+              {tab==='notes' && <div className="surface-card rounded-3xl p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="recruiter-notes-input"
@@ -661,6 +694,7 @@ export function CandidateScorecardDrawer({
                     </span>
                   )}
                 </div>
+                <p className="career-empty">Private to your hiring workspace. Candidates cannot see these notes.</p>
                 <textarea
                   id="recruiter-notes-input"
                   rows={3}
@@ -669,17 +703,19 @@ export function CandidateScorecardDrawer({
                   placeholder="Add hiring manager calibration notes, interview panel scheduling context, or follow-up prompts…"
                   className="w-full rounded-2xl border border-[#c5a09b]/45 bg-white p-3.5 text-sm text-[#281a1c] placeholder:text-[#705b5d] focus:border-[#aa2630] focus:ring-2 focus:ring-[#aa2630]/20 focus:outline-none transition-colors"
                 />
+                {notesError&&<p role="alert" className="profile-error">{notesError}</p>}
                 <div className="flex justify-end">
                   <GradientButton
                     size="sm"
                     variant="primary"
-                    onClick={handleSaveNotes}
+                    disabled={notesBusy}
+                    onClick={()=>void handleSaveNotes()}
                   >
                     <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                    Save Notes
+                    {notesBusy?'Saving…':'Save Notes'}
                   </GradientButton>
                 </div>
-              </div>
+              </div>}
             </div>
           </motion.div>
         </div>

@@ -28,8 +28,15 @@ it('opens a candidate profile from the directory, closes it and changes the navb
   const rows=await screen.findAllByRole('button',{name:/Inspect scorecard for/},{timeout:5000});
   fireEvent.click(rows[0]);
   const panel=await screen.findByRole('dialog');
-  expect(within(panel).getByText('Recruiter notes')).toBeInTheDocument();
-  expect(within(panel).getByText('Applied')).toBeInTheDocument();
+  expect(within(panel).getByRole('button',{name:'Profile',exact:true})).toHaveAttribute('aria-pressed','true');
+  fireEvent.click(within(panel).getByRole('button',{name:'Applications',exact:true}));
+  expect(within(panel).getByText('Applied',{exact:true})).toBeInTheDocument();
+  fireEvent.click(within(panel).getByRole('button',{name:'Interview history',exact:true}));
+  expect(within(panel).getByRole('heading',{name:'Interview history'})).toBeInTheDocument();
+  fireEvent.click(within(panel).getByRole('button',{name:'Scorecard',exact:true}));
+  expect(within(panel).getByText('Overall score')).toBeInTheDocument();
+  fireEvent.click(within(panel).getByRole('button',{name:'Recruiter notes',exact:true}));
+  expect(within(panel).getByLabelText('Recruiter notes')).toBeInTheDocument();
   fireEvent.keyDown(window,{key:'Escape'});
   await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
   fireEvent.click(screen.getByLabelText('Switch to dark mode'));

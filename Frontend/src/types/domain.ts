@@ -31,6 +31,8 @@ export type CandidateStatus =
 export interface InterviewSchedule { startsAt: string; durationMinutes: number }
 
 export interface CandidateRecord {
+  applicantId?: string;
+  hiringOwnerId?: string;
   id: string;
   name: string;
   email: string;

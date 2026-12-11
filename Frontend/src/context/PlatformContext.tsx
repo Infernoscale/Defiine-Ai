@@ -82,7 +82,7 @@ interface PlatformContextValue {
   ingestCandidateRecord: (record: CandidateRecord) => void;
   completeInterview: (input: CompleteInterviewInput) => CandidateRecord;
   updateCandidateStatus: (candidateId: string, status: CandidateStatus) => void;
-  updateCandidateNotes: (candidateId: string, recruiterNotes: string) => void;
+  updateCandidateNotes: (candidateId: string, recruiterNotes: string) => Promise<void>;
   saveTemplate: (template: InterviewTemplate) => boolean;
   deleteTemplate: (templateId: string) => boolean;
   updateTemplatePositions: (templateId: string, openPositions: number) => void;
@@ -378,16 +378,16 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateCandidateNotes = useCallback(
-    (candidateId: string, recruiterNotes: string) => {
-      setState((prev) => ({
-        ...prev,
-        candidates: prev.candidates.map((c) =>
-          c.id === candidateId ? { ...c, recruiterNotes } : c
-        ),
-      }));
-      void updateCandidateRemote(candidateId, { recruiterNotes }, authToken).catch(() => {});
-    },
-    [authToken]
+    async (candidateId: string, recruiterNotes: string) => {
+      if(authToken&&!isPreview()) {
+        const account=liveAccount.current;
+        const {candidate}=await updateCandidateRemote(candidateId,{recruiterNotes},authToken);
+        if(liveAccount.current!==account)return;
+        setState(prev=>({...prev,candidates:prev.candidates.map(c=>c.id===candidateId?candidate:c)}));
+      } else {
+        setState(prev=>({...prev,candidates:prev.candidates.map(c=>c.id===candidateId?{...c,recruiterNotes}:c)}));
+      }
+    },[authToken]
   );
 
   const saveTemplate = useCallback(

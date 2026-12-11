@@ -769,7 +769,7 @@ export function CompanyDashboardPage() {
 
       <CandidateScorecardDrawer candidate={candidates.find(c=>c.id===profileId)??null}
         voiceSettings={voiceSettings} onClose={closeProfile} onUpdateStatus={updateCandidateStatus}
-        onUpdateNotes={updateCandidateNotes} returnFocusRef={profileTrigger} />
+        onUpdateNotes={updateCandidateNotes} applications={candidates} onSelectApplication={setProfileId} returnFocusRef={profileTrigger} />
       {/* Post a Job Modal Box */}
       {showNewJobForm && (
         <div
