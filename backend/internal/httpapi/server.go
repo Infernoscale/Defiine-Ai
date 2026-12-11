@@ -19,6 +19,7 @@ type Server struct {
  profiles *profile.Service
  resetMailer mailer.ResetSender
  verificationMailer mailer.VerificationSender
+ invitationMailer mailer.InterviewInvitationSender
  requireVerification bool
  workbench *workbench.Service
  resetRequests resetLimiter
@@ -35,6 +36,7 @@ type Config struct {
  Profiles *profile.Service
  ResetMailer mailer.ResetSender
  VerificationMailer mailer.VerificationSender
+ InvitationMailer mailer.InterviewInvitationSender
  RequireVerification bool
  Workbench *workbench.Service
 	StrictAuth       bool
@@ -55,7 +57,7 @@ func NewServer(st *store.Store, cfg Config) *Server {
 		store:            st,
  profiles: cfg.Profiles,
  resetMailer: cfg.ResetMailer,
- verificationMailer:cfg.VerificationMailer, requireVerification:cfg.RequireVerification, workbench:cfg.Workbench,
+ invitationMailer:cfg.InvitationMailer, verificationMailer:cfg.VerificationMailer, requireVerification:cfg.RequireVerification, workbench:cfg.Workbench,
 		strictAuth:       cfg.StrictAuth,
 		corsOrigin:       cfg.CORSOrigin,
 		googleOAuth:      cfg.GoogleOAuth,

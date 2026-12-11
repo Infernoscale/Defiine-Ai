@@ -14,6 +14,7 @@ import {
   fetchMyApplications,
   submitApplication,
   scheduleCandidateInterview,
+  type InvitationDelivery,
   fetchTemplates,
   resetRecruiterDemoRemote,
   updateCandidateRemote,
@@ -77,7 +78,7 @@ interface PlatformContextValue {
   requisitions: RequisitionSummary[];
   backendStatus: BackendStatus;
   refreshFromBackend: () => Promise<void>;
-  scheduleInterview: (candidateId: string, startsAt: string, durationMinutes: number, nextRound?:boolean) => Promise<void>;
+  scheduleInterview: (candidateId: string, startsAt: string, durationMinutes: number, nextRound?:boolean) => Promise<InvitationDelivery>;
   applyForJob: (job: InterviewTemplate, user: AuthUser) => Promise<CandidateRecord>;
   ingestCandidateRecord: (record: CandidateRecord) => void;
   completeInterview: (input: CompleteInterviewInput) => CandidateRecord;
@@ -259,7 +260,8 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     if (!authToken || authRole !== 'recruiter') throw new Error('Recruiter account required.');
     const interviewSchedule = {startsAt,durationMinutes};
     const account=liveAccount.current;
-    const saved = isPreview() ? null : (await scheduleCandidateInterview(authToken,candidateId,{...interviewSchedule,nextRound})).candidate;
+    const result = isPreview() ? null : await scheduleCandidateInterview(authToken,candidateId,{...interviewSchedule,nextRound});
+    const saved=result?.candidate;
     if(liveAccount.current!==account)throw new Error('Your account changed. Sign in again.');
     setState(prev=>({...prev,candidates:prev.candidates.map(c=>{
       if(c.id!==candidateId)return c;if(saved)return saved;
@@ -268,6 +270,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       const interviewRound=nextRound?round+1:round;
       return {...c,...(nextRound?{interviewedAt:undefined,interviewTerminatedAt:undefined,overallScore:0,scores:{technical:0,communication:0,problemSolving:0,roleAlignment:0},summary:'Next interview round scheduled.',strengths:[],improvements:[],integrityNote:'',transcript:[],isNewSubmission:false}:{}),interviewSchedule,interviewRound,previousRounds,events:[...(c.events?.length?c.events:[{kind:'applied' as const,at:c.appliedAt}]),{kind:!nextRound&&c.interviewSchedule?'rescheduled' as const:'scheduled' as const,at:new Date().toISOString(),startsAt,round:interviewRound}]};
     })}));
+    return result?.invitationDelivery??(isPreview()?'preview':'unavailable');
   },[authRole,authToken]);
   const applyForJob = useCallback(async (job: InterviewTemplate, user: AuthUser) => {
     if (!authToken || user.role !== 'candidate') throw new Error('Sign in as a candidate to apply.');

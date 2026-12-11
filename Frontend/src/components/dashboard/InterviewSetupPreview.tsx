@@ -1,3 +1,4 @@
+import type {InvitationDelivery} from '../../api/client';
 import { SelectDropdown } from '../ui/SelectDropdown';
 import { useState, type FormEvent } from 'react';
 import { CalendarClock, Video } from 'lucide-react';
@@ -6,7 +7,7 @@ import type { CandidateRecord, InterviewTemplate } from '../../types/domain';
 interface Props {
   templates: InterviewTemplate[];
   candidates: CandidateRecord[];
-  onSchedule: (id: string, startsAt: string, durationMinutes: number,nextRound?:boolean) => Promise<void>;
+  onSchedule: (id: string, startsAt: string, durationMinutes: number,nextRound?:boolean) => Promise<InvitationDelivery>;
   preview: boolean;
 }
 
@@ -16,7 +17,7 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
   const [candidateId, setCandidateId] = useState('');
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const [duration, setDuration] = useState('35');
-  const [draft, setDraft] = useState<{ name: string; title: string; date: string; time: string; duration: string } | null>(null);
+  const [draft, setDraft] = useState<{ name: string; title: string; date: string; time: string; duration: string;delivery:InvitationDelivery } | null>(null);
   const role = templates.find(t => t.id === roleId&&!t.draft);
   const eligible = candidates.filter(c => c.roleId === roleId && c.status !== 'Rejected' && c.status !== 'Hired');
   const candidate = eligible.find(c => c.id === candidateId);
@@ -31,8 +32,9 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
     const startsAt=new Date(`${date}T${time}`);
     if(!Number.isFinite(startsAt.getTime())||startsAt.getTime()<=Date.now()){setError('Choose a time in the future.');return;}
     setBusy(true);setError('');
-    try{await onSchedule(candidate.id,startsAt.toISOString(),Number(duration),nextRound);}catch(e){setError(e instanceof Error?e.message:'Unable to schedule interview.');return;}finally{setBusy(false);}
-    setDraft({ name: candidate.name, title: role.roleTitle, date, time, duration });
+    let delivery:InvitationDelivery;
+    try{delivery=await onSchedule(candidate.id,startsAt.toISOString(),Number(duration),nextRound);}catch(e){setError(e instanceof Error?e.message:'Unable to schedule interview.');return;}finally{setBusy(false);}
+    setDraft({ name: candidate.name, title: role.roleTitle, date, time, duration,delivery });
   };
   return <section className="profile-section interview-setup-preview" aria-label="Create video interview">
     <header><div className="interview-setup-label"><Video size={17} aria-hidden="true"/> Video interview{preview ? " · Design preview" : ""}</div><h2>Create an interview</h2><p>Choose a role, candidate and time for an AI-led video interview. The interview will appear in the candidate’s workspace.</p></header>
@@ -50,6 +52,6 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
       <div className="profile-actions"><button className="hero-cta hero-cta-primary" type="submit" disabled={!candidate||busy}>{busy?"Scheduling…":nextRound?"Schedule next round":"Schedule interview"}</button></div>
     </form>
     {error&&<p className="profile-error" role="alert">{error}</p>}
-    {draft&&<section aria-live="polite" className="interview-invitation-draft"><h3>Interview scheduled</h3><p><strong>{draft.name}</strong> · {draft.title}</p><p>{draft.date} at {draft.time} · {draft.duration} minutes · Video interview</p><p className="profile-muted">{preview?"Saved to the shared demo. No email sent.":"In-app invitation saved. Email delivery is not configured for interview invitations."}</p></section>}
+    {draft&&<section aria-live="polite" className="interview-invitation-draft"><h3>Interview scheduled</h3><p><strong>{draft.name}</strong> · {draft.title}</p><p>{draft.date} at {draft.time} · {draft.duration} minutes · Video interview</p><p className="profile-muted">{preview?"Saved to the shared demo. No email sent.":draft.delivery==="sent"?"In-app invitation saved. Email accepted by the mail service.":draft.delivery==="failed"?"In-app invitation saved, but email delivery failed. The interview remains scheduled.":"In-app invitation saved. Email delivery is unavailable."}</p></section>}
   </section>;
 }

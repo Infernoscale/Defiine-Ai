@@ -2,6 +2,8 @@ package httpapi
 
 import (
  "errors"
+ "context"
+ "defineai-backend/internal/mailer"
  "net/http"
  "strings"
  "time"
@@ -32,5 +34,16 @@ func (s *Server) handleScheduleInterview(w http.ResponseWriter,r *http.Request){
  user,_,ok:=s.requireAuth(w,r);if !ok{return};if user.Role!="recruiter"{writeError(w,http.StatusForbidden,"forbidden","Recruiter role is required.");return}
  var req struct{models.InterviewSchedule;NextRound bool `json:"nextRound"`};if decodeJSON(r,&req)!=nil{writeError(w,http.StatusBadRequest,"invalid_schedule","Invalid schedule.");return};starts,err:=time.Parse(time.RFC3339,req.StartsAt);if err!=nil||!starts.After(time.Now())||(req.DurationMinutes!=20&&req.DurationMinutes!=35&&req.DurationMinutes!=45&&req.DurationMinutes!=60){writeError(w,http.StatusBadRequest,"invalid_schedule","Choose a future date and an allowed duration.");return};req.StartsAt=starts.UTC().Format(time.RFC3339)
  var record models.CandidateRecord
- if req.NextRound{record,err=s.store.ScheduleNextInterview(r.PathValue("id"),req.InterviewSchedule,user.ID)}else{record,err=s.store.ScheduleInterview(r.PathValue("id"),req.InterviewSchedule,user.ID)};if errors.Is(err,store.ErrNotFound){writeError(w,http.StatusNotFound,"application_not_available","Application is not available for scheduling.");return};if err!=nil{writeError(w,http.StatusInternalServerError,"schedule_failed","Could not save interview schedule.");return};writeJSON(w,http.StatusOK,map[string]any{"candidate":record})
+ if req.NextRound{record,err=s.store.ScheduleNextInterview(r.PathValue("id"),req.InterviewSchedule,user.ID)}else{record,err=s.store.ScheduleInterview(r.PathValue("id"),req.InterviewSchedule,user.ID)};if errors.Is(err,store.ErrNotFound){writeError(w,http.StatusNotFound,"application_not_available","Application is not available for scheduling.");return};if err!=nil{writeError(w,http.StatusInternalServerError,"schedule_failed","Could not save interview schedule.");return};delivery:="unavailable"
+ if s.invitationMailer!=nil {
+  if applicant,allowed:=s.store.CareerProfileApplicant(user.ID,record.ID);allowed {
+   rescheduled:=false
+   if n:=len(record.Events);n>0 {rescheduled=record.Events[n-1].Kind=="rescheduled"}
+   ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second)
+   err:=s.invitationMailer.SendInterviewInvitation(ctx,applicant.Email,mailer.InterviewInvitation{RoleTitle:record.RoleTitle,Company:user.Company,Round:record.InterviewRound,StartsAt:starts,DurationMinutes:req.DurationMinutes,Rescheduled:rescheduled})
+   cancel()
+   if err==nil {delivery="sent"}else{delivery="failed"}
+  }
+ }
+ writeJSON(w,http.StatusOK,map[string]any{"candidate":record,"invitationDelivery":delivery})
 }

@@ -214,8 +214,9 @@ export async function fetchTemplates(): Promise<{ templates: InterviewTemplate[]
   return requestJSON('/api/templates');
 }
 
-export function scheduleCandidateInterview(token: string, candidateId: string, schedule: { startsAt: string; durationMinutes: number; nextRound?:boolean }): Promise<{ candidate: CandidateRecord }> {
-  return requestJSON('/api/recruiter/candidates/'+encodeURIComponent(candidateId)+'/schedule',{ token,method:'PUT',body:JSON.stringify(schedule) });
+export type InvitationDelivery='sent'|'failed'|'unavailable'|'preview';
+export function scheduleCandidateInterview(token: string, candidateId: string, schedule: { startsAt: string; durationMinutes: number; nextRound?:boolean }): Promise<{ candidate: CandidateRecord;invitationDelivery?:InvitationDelivery }> {
+  return requestJSON('/api/recruiter/candidates/'+encodeURIComponent(candidateId)+'/schedule',{ token,method:'PUT',body:JSON.stringify(schedule),timeoutMs:30000 });
 }
 export function fetchMyApplications(token: string): Promise<{ candidates: CandidateRecord[] }> {
   return requestJSON('/api/candidate/applications', { token });

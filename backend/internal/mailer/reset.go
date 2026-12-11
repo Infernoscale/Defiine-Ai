@@ -16,6 +16,22 @@ import (
 
 type ResetSender interface { SendPasswordReset(context.Context,string,string) error }
 type VerificationSender interface { SendVerification(context.Context,string,string,string) error }
+type InterviewInvitationSender interface { SendInterviewInvitation(context.Context,string,InterviewInvitation) error }
+type InterviewInvitation struct {
+ RoleTitle, Company string
+ Round int
+ StartsAt time.Time
+ DurationMinutes int
+ Rescheduled bool
+}
+
+func(s *SMTP)SendInterviewInvitation(ctx context.Context,email string,invitation InterviewInvitation)error{
+ link:=*s.base;link.Path="/candidate";link.RawPath="";link.Fragment="";link.RawQuery=url.Values{"tab":[]string{"upcoming"}}.Encode()
+ subject:="Define.ai interview invitation"
+ if invitation.Rescheduled {subject="Define.ai interview schedule updated"}
+ body:=fmt.Sprintf("You have an interview invitation on Define.ai.\r\n\r\nRole: %s\r\nCompany: %s\r\nRound: %d\r\nDate and time: %s UTC\r\nDuration: %d minutes\r\n\r\nSign in to view your current schedule and prepare for the interview:\r\n%s\r\n\r\nThe schedule shown in your candidate workspace is authoritative.",invitation.RoleTitle,invitation.Company,invitation.Round,invitation.StartsAt.UTC().Format("02 Jan 2006, 15:04"),invitation.DurationMinutes,link.String())
+ return s.send(ctx,email,subject,body)
+}
 
 type SMTP struct { host,port,username,password,from string; base *url.URL }
 

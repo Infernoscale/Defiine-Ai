@@ -73,6 +73,7 @@ func main() {
  resetMailer,err:=mailer.FromEnvironment()
  if err!=nil { log.Printf("password reset email disabled: %v",err) }
  verificationMailer,_:=resetMailer.(mailer.VerificationSender)
+ invitationMailer,_:=resetMailer.(mailer.InterviewInvitationSender)
  googleOAuth := httpapi.LoadGoogleOAuthConfig()
 	githubOAuth := httpapi.LoadGitHubOAuthConfig()
 
@@ -85,7 +86,7 @@ func main() {
 		StrictAuth:       strictAuth,
  Profiles: profiles,
  ResetMailer: resetMailer,
- VerificationMailer:verificationMailer, RequireVerification:true,
+ VerificationMailer:verificationMailer, InvitationMailer:invitationMailer, RequireVerification:true,
 		CORSOrigin:       corsOrigin,
 		GoogleOAuth:      googleOAuth,
 		GitHubOAuth:      githubOAuth,
