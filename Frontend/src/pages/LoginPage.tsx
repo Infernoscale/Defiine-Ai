@@ -225,8 +225,8 @@ export function LoginPage({ comparison }: { comparison?: AuthComparisonOptions }
                   <span className="font-semibold text-[#281a1c]">
                     {oauthPromptProvider === 'google' ? 'Google' : 'GitHub'}
                   </span>{' '}
-                  login, so password sign-in is disabled. Continue with{' '}
-                  {oauthPromptProvider === 'google' ? 'Google' : 'GitHub'} to open your workspace.
+                  login. Continue with{' '}
+                  {oauthPromptProvider === 'google' ? 'Google' : 'GitHub'} to open your workspace.{oauthPromptProvider === 'google' && ' Then open Settings → Security to create a password for the same account.'}
                 </p>
               </div>
               <button
