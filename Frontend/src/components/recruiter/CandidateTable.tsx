@@ -310,7 +310,7 @@ export function CandidateTable({
                     <td className="px-5 py-4">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-sm text-[#281a1c] group-hover:text-[#aa2630] transition-colors">
-                          <RecordAvatar name={cand.name}/>{cand.name}
+                          <RecordAvatar name={cand.name} applicationId={cand.id}/>{cand.name}
                         </span>
                         {cand.isNewSubmission && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-[#d1876d]/45 border border-[#d1876d] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#281a1c]">
@@ -373,7 +373,7 @@ export function CandidateTable({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold text-sm text-[#281a1c]">
-                        <RecordAvatar name={cand.name}/>{cand.name}
+                        <RecordAvatar name={cand.name} applicationId={cand.id}/>{cand.name}
                       </span>
                       {cand.isNewSubmission && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-[#d1876d]/45 border border-[#d1876d] px-2 py-0.5 font-mono text-[10px] font-bold text-[#281a1c]">

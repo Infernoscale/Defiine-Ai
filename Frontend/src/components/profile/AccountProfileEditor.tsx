@@ -246,7 +246,7 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
       if (!onboarding) {
         switch (section) {
           case 'basic':
-            candidateDetails = { ...savedCandidate, headline: candidate.headline, about: candidate.about, location: candidate.location, shareCareerProfile: candidate.shareCareerProfile, address: candidate.address, dateOfBirth: candidate.dateOfBirth };
+            candidateDetails = { ...savedCandidate, headline: candidate.headline, about: candidate.about, location: candidate.location, shareCareerProfile: candidate.shareCareerProfile, shareDocuments: candidate.shareDocuments, address: candidate.address, dateOfBirth: candidate.dateOfBirth };
             break;
           case 'education': {
             const { school, higherSecondarySchool, college, degree, grade10, grade12, graduation, semesters, undergraduateStatus, undergraduateTotalSemesters, undergraduateCompletedSemesters, postgraduate, additionalDegrees } = candidate;
@@ -299,6 +299,10 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
           <label className="career-sharing profile-full">
             <input type="checkbox" checked={Boolean(candidate.shareCareerProfile)} onChange={event => setCandidate(previous => ({ ...previous, shareCareerProfile: event.target.checked }))}/>
             <span><strong>Share my career profile with hiring teams</strong><small>Hiring teams for your applications can see your headline, location, work experience, education summary, and certifications.</small></span>
+          </label>
+          <label className="career-sharing profile-full">
+            <input type="checkbox" checked={Boolean(candidate.shareDocuments)} disabled={!candidate.shareCareerProfile} onChange={event=>setCandidate(previous=>({...previous,shareDocuments:event.target.checked}))}/>
+            <span><strong>Share my profile photo and résumé</strong><small>Allow hiring teams for your applications to view your uploaded photo and PDF résumé. Career profile sharing must be enabled.</small></span>
           </label>
         </div>}
         <div className="profile-grid">
@@ -377,7 +381,7 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
     </div>}
   </form>;
 
-  if (!onboarding) return <>{message&&<ProfileSavedToast message={message} onClose={()=>setMessage('')}/>}{savedView ? <div className="profile-section profile-saved-records"><header className="profile-saved-header"><div><h2>{section==='basic'?'Personal information':section==='company'?'Company details':'Education'}</h2><p>Saved information</p></div><RecordPencil label="Edit saved information" onClick={()=>setSavedView(false)}/></header>{section==='basic'?<DetailsList rows={[[ 'Full name',user.name ],['Email address',user.email],['Professional headline',candidate.headline],['Location',candidate.location],['About',candidate.about],['Date of birth',candidate.dateOfBirth],['Address',candidate.address],['Career profile sharing',candidate.shareCareerProfile?'Enabled':'Disabled']]}/>:section==='company'?<DetailsList rows={[[ 'Company',user.company ],['Industry',company.industry],['Company size',company.size],['Location',company.location],['Address',company.address],['About',company.description]]}/>:<EducationContent candidate={candidate} expanded onEdit={()=>setSavedView(false)}/>}</div>:editor}</>;
+  if (!onboarding) return <>{message&&<ProfileSavedToast message={message} onClose={()=>setMessage('')}/>}{savedView ? <div className="profile-section profile-saved-records"><header className="profile-saved-header"><div><h2>{section==='basic'?'Personal information':section==='company'?'Company details':'Education'}</h2><p>Saved information</p></div><RecordPencil label="Edit saved information" onClick={()=>setSavedView(false)}/></header>{section==='basic'?<DetailsList rows={[[ 'Full name',user.name ],['Email address',user.email],['Professional headline',candidate.headline],['Location',candidate.location],['About',candidate.about],['Date of birth',candidate.dateOfBirth],['Address',candidate.address],['Career profile sharing',candidate.shareCareerProfile?'Enabled':'Disabled'],['Document sharing',candidate.shareCareerProfile&&candidate.shareDocuments?'Enabled':'Disabled']]}/>:section==='company'?<DetailsList rows={[[ 'Company',user.company ],['Industry',company.industry],['Company size',company.size],['Location',company.location],['Address',company.address],['About',company.description]]}/>:<EducationContent candidate={candidate} expanded onEdit={()=>setSavedView(false)}/>}</div>:editor}</>;
   return <div className="profile-settings-layout setup-wizard">
     <div className="setup-rail"><nav className="profile-settings-nav" aria-label="Setup steps">
       {steps.map(({ id, label, Icon }, index) => <button

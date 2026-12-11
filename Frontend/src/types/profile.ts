@@ -34,6 +34,8 @@ export interface CareerProfile {
 }
 export interface ProfileLink { label: string; url: string }
 export interface SharedCareerProfile extends CareerProfile {
+  photo?: ProfileFile;
+  resume?: ProfileFile;
   links?: Record<string,string>;
   customLinks?: ProfileLink[];
   college?: string;
@@ -42,6 +44,7 @@ export interface SharedCareerProfile extends CareerProfile {
 export interface CandidateDetails extends CareerProfile {
   shareCareerProfile?: boolean;
   shareLinks?: boolean;
+  shareDocuments?: boolean;
   links?: Record<string,string>;
   customLinks?: ProfileLink[];
   school: string; higherSecondarySchool: string; college: string; degree: string;

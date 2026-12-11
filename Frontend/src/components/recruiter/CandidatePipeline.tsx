@@ -42,7 +42,7 @@ export function CandidatePipeline({ candidates, templates, onReview, onChangeSta
     </select>
   </div>;
   const identity = (candidate: CandidateRecord) => <div className="pipeline-person">
-    <RecordAvatar name={candidate.name}/>
+    <RecordAvatar name={candidate.name} applicationId={candidate.id}/>
     <div><button className="pipeline-name" type="button" onClick={event => onReview(candidate.id, event.currentTarget)}>{candidate.name}</button>
       <small>{candidate.email}</small></div>
   </div>;

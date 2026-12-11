@@ -424,3 +424,12 @@ export function fetchRecruiterCareerProfile(token: string, applicationId: string
 export const cancelPendingRegistration = (token: string) => requestJSON<{ok:boolean}>('/api/auth/verification/cancel', {method:'POST',token,timeoutMs:20000});
 
 export const createGooglePassword = (token: string, password: string) => requestJSON<{ok:boolean}>('/api/auth/password/create', {method:'POST',token,body:JSON.stringify({password}),timeoutMs:20000});
+
+export async function fetchRecruiterSharedFile(token: string, applicationId: string, kind:'photo'|'resume', signal:AbortSignal):Promise<Blob> {
+  if (VISUAL_PREVIEW) throw new ApiError(503,'preview_only','Preview files are not uploaded.');
+  const res=await fetch(API_BASE+'/api/recruiter/candidates/'+encodeURIComponent(applicationId)+'/files/'+kind,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])});
+  if(!res.ok)throw new ApiError(res.status,'file_unavailable','This file is not shared or is unavailable.');
+  const blob=await res.blob();
+  if(kind==='photo'?!['image/png','image/jpeg'].includes(blob.type):blob.type!=='application/pdf')throw new ApiError(415,'file_type','Unexpected file format.');
+  return blob;
+}

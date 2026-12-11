@@ -58,7 +58,7 @@ export function RecruiterDashboardCanvas({ candidates, visibleCandidates, requis
   const recent = useMemo(() => [...visibleCandidates].sort((a, b) => new Date(b.appliedAt).getTime() - new Date(a.appliedAt).getTime()).slice(0, 6), [visibleCandidates]);
   const items: StatusItem[] = stages.map(stage => ({ id: stage.status, title: stage.title, description: stage.description, tone: stage.tone, value: number.format(candidates.filter(c => c.status === stage.status).length) }));
   const columns: TableColumn<CandidateRecord>[] = [
-    { key: 'candidate', title: 'Candidate', render: c => <span className="record-identity"><RecordAvatar name={c.name}/><span>{c.name}<span className="dc-table-secondary">{c.email}</span></span></span> },
+    { key: 'candidate', title: 'Candidate', render: c => <span className="record-identity"><RecordAvatar name={c.name} applicationId={c.id}/><span>{c.name}<span className="dc-table-secondary">{c.email}</span></span></span> },
     { key: 'role', title: 'Role', render: c => c.roleTitle },
     { key: 'date', title: 'Applied', render: c => { const date = new Date(c.appliedAt); return Number.isFinite(date.getTime()) ? <time dateTime={c.appliedAt}>{shortDate.format(date)}</time> : '—'; } },
     { key: 'score', title: 'Score', numeric: true, render: c => c.interviewedAt ? c.overallScore + '%' : '—' },
