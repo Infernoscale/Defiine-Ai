@@ -1,0 +1,579 @@
+import './workspace-layout-options.css';
+import './interview-layout-options.css';
+import { startInterviewSession, submitInterviewTurn, completeInterviewSession } from '../api/client';
+import { useWorkspaceAppearance } from '../components/dashboard/WorkspaceNavigation';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  Camera,
+  CheckCircle2,
+  Maximize2,
+  Mic,
+  MicOff,
+  VideoOff,
+  PhoneOff,
+  AudioLines,
+  Clock,
+  UserRound,
+  Minimize2,
+  ShieldCheck,
+  Video,
+  Volume2,
+  AlertCircle,
+} from 'lucide-react';
+import { DefineLogo, GradientButton } from '../components/layout/BrandPrimitives';
+import { useAuth } from '../context/AuthContext';
+import { usePlatform } from '../context/PlatformContext';
+import type { TranscriptTurn } from '../types/domain';
+
+type PermissionState = 'pending' | 'granted' | 'denied';
+
+export function InterviewRoomPage() {
+  const { roleId } = useParams<{ roleId: string }>();
+  const navigate = useNavigate();
+  const { user, token, isAuthenticated, isAuthLoading } = useAuth();
+  const appearance=useWorkspaceAppearance();
+  const preview=import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token==='preview-candidate';
+  const activeSample=preview&&new URLSearchParams(window.location.search).get('preview')==='live';
+  const { templates, completeInterview, refreshFromBackend } = usePlatform();
+
+  const job = useMemo(
+    () => templates.find((t) => t.id === roleId) ?? null,
+    [templates, roleId]
+  );
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const [stage, setStage] = useState<'setup' | 'live' | 'completed'>(activeSample?'live':'setup');
+  const [layout, setLayout] = useState<'side' | 'focus'>(
+    () => new URLSearchParams(window.location.search).get('layout') === 'focus' ? 'focus' : 'side'
+  );
+  const [speaking, setSpeaking] = useState(false);
+  const utterance = useRef<SpeechSynthesisUtterance | null>(null);
+  useEffect(() => () => {
+    if (utterance.current) {
+      utterance.current = null;
+      window.speechSynthesis.cancel();
+    }
+  }, []);
+  const [micStatus, setMicStatus] = useState<PermissionState>('pending');
+  const [camStatus, setCamStatus] = useState<PermissionState>('pending');
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(()=>Boolean(document.fullscreenElement));
+  const [micMuted,setMicMuted]=useState(false);
+  const [cameraOff,setCameraOff]=useState(false);
+  const [elapsed,setElapsed]=useState(0);
+  const [confirmLeave,setConfirmLeave]=useState(false);
+  useEffect(()=>{
+    if(stage!=='live')return;
+    const started=Date.now();
+    const clock=window.setInterval(()=>setElapsed(Math.floor((Date.now()-started)/1000)),1000);
+    return ()=>window.clearInterval(clock);
+  },[stage]);
+
+  const [sessionId,setSessionId]=useState('');
+  const [livePrompt,setLivePrompt]=useState('');
+  const [totalQuestions,setTotalQuestions]=useState(0);
+  const [busy,setBusy]=useState(false);
+  const [serverError,setServerError]=useState('');
+  const [readyToComplete,setReadyToComplete]=useState(false);
+  const [integrityWarning,setIntegrityWarning]=useState('');
+  const [incidentCount,setIncidentCount]=useState(0);
+  const incidents=useRef<{type:string;at:string}[]>([]);
+  const liveRef=useRef(false);
+  useEffect(()=>{
+    if(stage!=='live'||activeSample)return;
+    liveRef.current=true;
+    const record=(type:string)=>{
+      if(!liveRef.current)return;
+      const last=incidents.current.at(-1);
+      if(last?.type===type&&Date.now()-Date.parse(last.at)<1000)return;
+      if(incidents.current.length<200){incidents.current.push({type,at:new Date().toISOString()});setIncidentCount(incidents.current.length);}
+      setIntegrityWarning(type==='fullscreen_exit'?'Fullscreen was exited. Please return to fullscreen.':type==='tab_hidden'?'You switched away from the interview tab. Return to this tab.':'The interview window lost focus. Return to the interview.');
+    };
+    const visibility=()=>{if(document.hidden)record('tab_hidden');};
+    const blur=()=>{if(!document.hidden)record('window_focus_lost');};
+    const fullscreen=()=>{if(!document.fullscreenElement)record('fullscreen_exit');};
+    document.addEventListener('visibilitychange',visibility);window.addEventListener('blur',blur);document.addEventListener('fullscreenchange',fullscreen);
+    return()=>{liveRef.current=false;document.removeEventListener('visibilitychange',visibility);window.removeEventListener('blur',blur);document.removeEventListener('fullscreenchange',fullscreen);};
+  },[stage,activeSample]);
+  const integrityNote=()=>JSON.stringify({observation:'Browser-reported attention events; not proof of misconduct',events:incidents.current});
+  const [questionIndex, setQuestionIndex] = useState(0);
+  const [answer, setAnswer] = useState('');
+  const [turns, setTurns] = useState<TranscriptTurn[]>([]);
+  const [finalScore, setFinalScore] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!isAuthLoading && !isAuthenticated) {
+      navigate('/login?role=candidate', { replace: true });
+    }
+  }, [isAuthLoading, isAuthenticated, navigate]);
+
+  const stopMediaTracks = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+  }, []);
+
+  const requestMediaPermissions = useCallback(async () => {
+    setMediaError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMicStatus('denied');
+      setCamStatus('denied');
+      setMediaError('Camera and microphone APIs are not supported in this browser.');
+      return;
+    }
+
+    try {
+      stopMediaTracks();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: true,
+      });
+      streamRef.current = stream;
+      setMicMuted(false);setCameraOff(false);
+      setMicStatus(stream.getAudioTracks().length > 0 ? 'granted' : 'denied');
+      setCamStatus(stream.getVideoTracks().length > 0 ? 'granted' : 'denied');
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch {
+      // Try audio-only fallback if camera is missing/blocked
+      try {
+        const audioOnly = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: false,
+        });
+        streamRef.current = audioOnly;
+        setMicStatus('granted');
+        setCamStatus('denied');
+        setMediaError(
+          'Microphone granted, but camera access was denied or unavailable. Please allow camera access in your browser.'
+        );
+      } catch {
+        setMicStatus('denied');
+        setCamStatus('denied');
+        setMediaError(
+          'Please allow Microphone and Camera permissions in your browser address bar to continue.'
+        );
+      }
+    }
+  }, [stopMediaTracks]);
+
+  useEffect(() => {
+    return () => {
+      stopMediaTracks();
+    };
+  }, [isAuthenticated, requestMediaPermissions, stopMediaTracks]);
+
+  useEffect(() => {
+    if (videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+    }
+  }, [stage]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const enterFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // Browser may block fullscreen if gesture context expired; continue cleanly
+    }
+  };
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen errors
+    }
+  };
+
+  const toggleDevice = async (kind:'audio'|'video') => {
+    const current=kind==='audio'?micMuted:cameraOff;
+    const tracks=kind==='audio'?streamRef.current?.getAudioTracks():streamRef.current?.getVideoTracks();
+    if(!activeSample&&!tracks?.length){await requestMediaPermissions();return;}
+    tracks?.forEach(track=>{track.enabled=current;});
+    if(kind==='audio')setMicMuted(!current);else setCameraOff(!current);
+  };
+  const stopQuestionAudio = () => {
+    if (utterance.current) {
+      utterance.current = null;
+      window.speechSynthesis.cancel();
+    }
+    setSpeaking(false);
+  };
+  const leaveCall = async () => {
+    liveRef.current=false;
+    stopMediaTracks();
+    stopQuestionAudio();
+    if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});
+    navigate('/candidate?tab=upcoming');
+  };
+  const speakQuestion = () => {
+    if(!('speechSynthesis' in window))return;
+    const prompt=livePrompt||job?.questions[questionIndex]?.prompt||'Tell us about your relevant experience.';
+    stopQuestionAudio();
+    const speech = new SpeechSynthesisUtterance(prompt);
+    utterance.current = speech;
+    const finish = () => {
+      if (utterance.current !== speech) return;
+      utterance.current = null;
+      setSpeaking(false);
+    };
+    speech.onstart = () => { if (utterance.current === speech) setSpeaking(true); };
+    speech.onend = finish;
+    speech.onerror = finish;
+    speech.onpause = () => { if (utterance.current === speech) setSpeaking(false); };
+    speech.onresume = speech.onstart;
+    try { window.speechSynthesis.speak(speech); } catch { finish(); }
+  };
+
+  const handleBeginInterview = async () => {
+    if(busy||!job||!user||!token)return;
+    setBusy(true);setServerError('');
+    // Request fullscreen directly in the button gesture, before network or permission awaits.
+    await enterFullscreen();
+    try {
+      if(!preview){
+        const res=await startInterviewSession({candidateName:user.name,candidateEmail:user.email,roleId:job.id},token);
+        setSessionId(res.interview.id);setLivePrompt(res.currentQuestion?.prompt||'');setTotalQuestions(res.totalQuestions);
+      }
+    }catch(e){setServerError(e instanceof Error?e.message:'Unable to start interview.');setBusy(false);return;}
+    if (micStatus !== 'granted' || camStatus !== 'granted') {
+      await requestMediaPermissions();
+    }
+    setBusy(false);
+    setStage('live');
+    if(!document.fullscreenElement)setIntegrityWarning('Fullscreen is unavailable. Use the fullscreen button if your browser allows it.');
+  };
+
+  const handleSubmitTurn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!job||busy) return;
+    stopQuestionAudio();
+    if(!preview&&sessionId&&token){
+      setBusy(true);setServerError('');
+      try{
+        if(!readyToComplete){
+          if(!answer.trim())return;
+          const res=await submitInterviewTurn(sessionId,{answer:answer.trim(),responseMode:'tts',durationSeconds:0},token);
+          setTurns(res.interview.turns);setAnswer('');setQuestionIndex(res.nextQuestionIndex);
+          if(res.nextAction!=='ready_to_complete'){setLivePrompt(res.followUp?.prompt||res.nextQuestion?.prompt||'');return;}
+          setReadyToComplete(true);
+        }
+        const result=await completeInterviewSession(sessionId,{integrityNote:integrityNote()},token);
+        setFinalScore(result.evaluation?.overallScore??null);liveRef.current=false;stopMediaTracks();setStage('completed');
+        if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});
+        void refreshFromBackend();
+      }catch(e){setServerError(e instanceof Error?e.message:'Could not submit. Please retry.');}
+      finally{setBusy(false);}
+      return;
+    }
+    const trimmed = answer.trim();
+    if (!trimmed) return;
+
+    const questions = job.questions;
+    const currentQ = questions[questionIndex];
+    const wordCount = trimmed.split(/\s+/).length;
+    const turnScore = Math.min(96, Math.max(68, 66 + Math.floor(wordCount / 2)));
+
+    const turn: TranscriptTurn = {
+      id: `turn-${Date.now()}-${questionIndex}`,
+      questionIndex,
+      question: currentQ?.prompt ?? 'Tell us about your relevant experience.',
+      isFollowUp: false,
+      candidateAnswer: trimmed,
+      responseMode: 'voice',
+      durationSeconds: Math.max(15, wordCount * 2),
+      turnScore,
+      rubricSignal:
+        currentQ?.expectedSignals.slice(0, 2).join(', ') || 'Structured response',
+      timestamp: new Date().toISOString(),
+    };
+
+    const nextTurns = [...turns, turn];
+    setTurns(nextTurns);
+    setAnswer('');
+
+    if (questionIndex + 1 < questions.length) {
+      setQuestionIndex((prev) => prev + 1);
+      return;
+    }
+
+    if(activeSample){
+      liveRef.current=false;stopMediaTracks();
+      if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});
+      setStage('completed');return;
+    }
+    const avg = Math.round(
+      nextTurns.reduce((sum, t) => sum + t.turnScore, 0) / nextTurns.length
+    );
+
+    completeInterview({
+      name: user?.name || 'Candidate',
+      email: user?.email || 'candidate@define.ai',
+      roleId: job.id,
+      roleTitle: job.roleTitle,
+      overallScore: avg,
+      scores: {
+        technical: avg,
+        communication: Math.min(98, avg + 3),
+        problemSolving: avg,
+        roleAlignment: Math.max(70, avg - 2),
+      },
+      summary: `Completed ${nextTurns.length} structured AI interview questions for ${job.roleTitle}.`,
+      strengths: ['Clear structured communication', 'Relevant role experience'],
+      improvements: ['Include concrete latency or scale metrics'],
+      integrityNote: integrityNote(),
+      transcript: nextTurns,
+    });
+
+    setFinalScore(avg);
+    liveRef.current=false;
+    stopMediaTracks();
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // Ignore
+      }
+    }
+    setStage('completed');
+  };
+
+  if (isAuthLoading || !job) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#fcf9f7] text-sm text-[#514042]">
+        Preparing interview room...
+      </div>
+    );
+  }
+
+  return (
+    <div className="workspace-shell min-h-screen flex flex-col text-[#281a1c]" data-theme={appearance.dark?"dark":"light"} data-call-stage={stage} data-interview-layout={layout}>
+      {/* Studio Top Bar */}
+      <header className="workspace-topbar interview-topbar flex items-center justify-between gap-4 border-b border-[#eee5e2] px-6 py-3.5">
+        <div className="flex items-center gap-4">
+          <DefineLogo size="sm" />
+          <div className="hidden sm:block border-l border-[#eee5e2] pl-4">
+            <p className="font-display text-sm font-bold text-[#281a1c]">
+              {job.roleTitle}
+            </p>
+            <p className="text-[11px] text-[#705b5d]">
+              {job.department} · Structured AI Interview
+            </p>
+          </div>
+        </div>
+
+        {stage==='live'?<div className="call-header-status"><span className="call-live-indicator" data-preview={activeSample}>{activeSample?'Design preview':'Interview in progress'}</span><span className="call-timer"><Clock size={15} aria-hidden="true"/>{String(Math.floor(elapsed/60)).padStart(2,'0')}:{String(elapsed%60).padStart(2,'0')}</span></div>:<>
+        <div className="flex items-center gap-2.5">
+          <span className="interview-device-status" data-ready={micStatus === 'granted'}
+          >
+            <Mic className="h-3 w-3" aria-hidden="true" />
+            Mic {micStatus === 'granted' ? 'Ready' : 'Needed'}
+          </span>
+          <span className="interview-device-status" data-ready={camStatus === 'granted'}
+          >
+            <Camera className="h-3 w-3" aria-hidden="true" />
+            Camera {camStatus === 'granted' ? 'Ready' : 'Needed'}
+          </span>
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            className="rounded-lg border border-[#eee5e2] bg-white p-2 text-[#514042] hover:bg-[#f8f2f0] cursor-pointer"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+        </>}
+      </header>
+
+      <main className={stage==='live'?'workspace-content call-main':'workspace-content flex-1 flex flex-col items-center justify-center p-4 sm:p-8 gap-4'}>
+        {serverError&&<p role="alert" className="profile-error w-full max-w-3xl">{serverError}</p>}
+        {stage==='live'&&integrityWarning&&<div role="alert" className="interview-integrity-banner"><AlertCircle size={20}/><div><strong>Interview attention warning</strong><p>{integrityWarning} Browser-reported events: {incidentCount}.</p></div><button type="button" className="profile-outline-button" onClick={()=>{void enterFullscreen();setIntegrityWarning('');}}>Return to interview</button></div>}
+        {stage === 'live' && <div className="interview-layout-toolbar">
+          <div className="workspace-layout-choice" role="group" aria-label="Interview room layout">
+            <button type="button" aria-pressed={layout === 'side'} onClick={() => setLayout('side')}>Video first</button>
+            <button type="button" aria-pressed={layout === 'focus'} onClick={() => setLayout('focus')}>Question first</button>
+          </div>
+        </div>}
+        {stage === 'setup' && (
+          <div className="device-check-panel">
+            {/* Live Camera Preview */}
+            <div className="space-y-3">
+              <div className="device-preview-frame">
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  muted
+                  playsInline
+                  className={`h-full w-full object-cover ${
+                    camStatus === 'granted' ? 'block' : 'hidden'
+                  }`}
+                />
+                {camStatus !== 'granted' && (
+                  <div className="text-center px-4 space-y-2">
+                    <Video
+                      className="h-8 w-8 mx-auto text-neutral-300"
+                      aria-hidden="true"
+                    />
+                    <p className="text-xs text-white/80">
+                      Camera preview will appear once permission is granted
+                    </p>
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => void requestMediaPermissions()}
+                className="device-check-permission"
+              >
+                {micStatus === 'granted' && camStatus === 'granted'
+                  ? 'Recheck Camera & Microphone'
+                  : 'Allow Camera & Microphone'}
+              </button>
+            </div>
+
+            {/* Instructions & Start CTA */}
+            <div className="space-y-5">
+              <div>
+                <span className="device-check-label">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  Pre-Interview Check
+                </span>
+                <h1 className="device-check-title">
+                  Ready to begin?
+                </h1>
+                <p className="device-check-description">
+                  This session runs in fullscreen and requires microphone and camera
+                  permissions. Keep the interview tab and window active. Switching away or exiting fullscreen is recorded as an attention event, not proof of misconduct.
+                </p>
+              </div>
+
+              {mediaError && (
+                <div className="flex items-start gap-2 rounded-xl border border-[#aa2630]/30 bg-[#aa2630]/8 p-3 text-xs text-[#aa2630]">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{mediaError}</span>
+                </div>
+              )}
+
+              <GradientButton
+                type="button"
+                variant="primary"
+                size="md"
+                className="device-check-start w-full"
+                onClick={() => void handleBeginInterview()} disabled={busy}
+              >
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                Enter Fullscreen &amp; Start Interview
+              </GradientButton>
+            </div>
+          </div>
+        )}
+
+        {stage === 'live' && (
+          <div className="call-workspace">
+            <section className="call-stage" aria-label="Video call participants">
+              <div className="call-stage-heading"><div><h1>Interview room</h1><p>{job.roleTitle}</p></div><span className="call-participant-count"><UserRound size={16} aria-hidden="true"/> 2 participants</span></div>
+              {activeSample&&<p className="call-preview-notice">Interactive design preview · No camera, microphone or external agent connected.</p>}
+              <div className="call-video-grid">
+                <article className="call-video-tile call-agent-tile">
+                  <div className="call-agent-mark" data-speaking={speaking} aria-hidden="true">
+                    <div className="agent-waveform"><i/><i/><i/><i/><i/></div>
+                  </div>
+                  <p className="call-tile-center-title">Interview agent</p>
+                  <p className="call-tile-center-subtitle">{speaking ? 'Speaking' : activeSample ? 'Agent UI preview' : 'Ready to read the question'}</p>
+                  <div className="call-tile-caption"><span>Define.ai interviewer</span><span className="call-audio-tag"><AudioLines size={15} aria-hidden="true"/> Voice</span></div>
+                </article>
+                <article className="call-video-tile">
+                  <video ref={videoRef} autoPlay muted playsInline className={camStatus==='granted'&&!cameraOff?'call-video-feed':'hidden'}/>
+                  {(camStatus!=='granted'||cameraOff)&&<div className="call-camera-placeholder"><span className="call-candidate-avatar">{(user?.name||'Candidate').charAt(0).toUpperCase()}</span><p>{cameraOff?'Camera off':activeSample?'Camera preview':'Camera unavailable'}</p></div>}
+                  <div className="call-tile-caption"><span>{user?.name||'Candidate'} <small>· You</small></span>{micMuted?<MicOff size={17} aria-label="Microphone muted"/>:<Mic size={17} aria-label="Microphone control"/>}</div>
+                </article>
+              </div>
+              {mediaError&&!activeSample&&<p role="alert" className="call-preview-notice">{mediaError}</p>}
+              <div className="call-control-bar" aria-label="Call controls">
+                <div className="call-control-group">
+                  <button type="button" aria-label={micMuted?'Unmute microphone':'Mute microphone'} aria-pressed={micMuted} onClick={()=>void toggleDevice('audio')} data-off={micMuted}><span>{micMuted?<MicOff size={21}/>:<Mic size={21}/>}</span><small>{micMuted?'Unmute':'Mute'}</small></button>
+                  <button type="button" aria-label={cameraOff?'Turn camera on':'Turn camera off'} aria-pressed={cameraOff} onClick={()=>void toggleDevice('video')} data-off={cameraOff}><span>{cameraOff?<VideoOff size={21}/>:<Video size={21}/>}</span><small>{cameraOff?'Camera on':'Camera off'}</small></button>
+                  <button type="button" aria-label="Listen to question" onClick={speakQuestion} disabled={!('speechSynthesis' in window)}><span><Volume2 size={21}/></span><small>Listen</small></button>
+                  <button type="button" aria-label={isFullscreen?'Exit fullscreen':'Enter fullscreen'} onClick={()=>void toggleFullscreen()}><span>{isFullscreen?<Minimize2 size={21}/>:<Maximize2 size={21}/>}</span><small>Fullscreen</small></button>
+                </div>
+                <button type="button" className="call-end-button" onClick={()=>setConfirmLeave(true)}><PhoneOff size={19} aria-hidden="true"/> Leave call</button>
+              </div>
+              {confirmLeave&&<div role="dialog" aria-modal="true" aria-labelledby="leave-call-title" className="call-leave-overlay"><section className="call-leave-dialog"><h2 id="leave-call-title">Leave the interview?</h2><p>Leaving stops your local camera and microphone. Your unfinished interview will not be submitted.</p><div><button type="button" className="call-secondary-button" onClick={()=>setConfirmLeave(false)}>Stay in call</button><button type="button" className="call-end-button" onClick={()=>void leaveCall()}>Leave call</button></div></section></div>}
+            </section>
+            <aside className="call-question-pane" aria-label="Interview questions">
+              <header><h2>Interview question</h2><span className="call-question-counter">{questionIndex+1} / {totalQuestions||Math.max(1,job.questions.length)}</span></header>
+              <progress value={questionIndex+1} max={totalQuestions||Math.max(1,job.questions.length)} aria-label="Interview progress"/>
+              <div className="call-question-content"><span className="call-question-kicker">Current question</span><p>{livePrompt||job.questions[questionIndex]?.prompt||'Tell us about your relevant experience.'}</p></div>
+              <form onSubmit={handleSubmitTurn} className="call-response">
+                <label htmlFor="fullscreen-interview-answer">Your response</label>
+                <p>Enter your response when ready. Audio and video controls are separate from answer submission.</p>
+                <textarea id="fullscreen-interview-answer" rows={6} required={!readyToComplete} disabled={readyToComplete||busy} value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="Type your response…"/>
+                <GradientButton disabled={busy||(!readyToComplete&&!answer.trim())} type="submit" variant="primary" size="md">{busy?"Submitting…":readyToComplete?"Retry final submission":!preview?"Submit response":questionIndex+1<job.questions.length?"Submit & next question":"Finish & submit interview"}</GradientButton>
+              </form>
+              <footer><ShieldCheck size={17} aria-hidden="true"/><span>{activeSample?'Sample questions only. This is not a connected agent session.':'Keep this interview window active. Browser focus changes may be recorded as attention events.'}</span></footer>
+            </aside>
+          </div>
+        )}
+
+        {stage === 'completed' && (
+          <div className="w-full max-w-md rounded-2xl border border-[#eee5e2] bg-white p-8 text-center space-y-5">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#f8f2f0] text-[#aa2630]">
+              <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <div className="space-y-1.5">
+              <h1 className="font-display text-2xl font-bold text-[#281a1c]">
+                {activeSample?'Sample interview complete':'Interview submitted'}
+              </h1>
+              <p className="text-sm text-[#705b5d]">
+                {activeSample?'You completed the interactive sample. No interview was submitted to an external service.':<>Your structured interview for <span className="font-semibold text-[#281a1c]">{job.roleTitle}</span> has been scored.</>}
+              </p>
+            </div>
+            {finalScore !== null && (
+              <div className="rounded-xl border border-[#eee5e2] bg-[#fcf9f7] py-3 px-4">
+                <p className="text-xs text-[#705b5d]">AI Rubric Score</p>
+                <p className="font-display text-3xl font-bold text-[#aa2630]">
+                  {finalScore}%
+                </p>
+              </div>
+            )}
+            <GradientButton
+              type="button"
+              variant="primary"
+              size="md"
+              className="w-full"
+              onClick={() => navigate('/candidate')}
+            >
+              Back to Candidate Dashboard
+            </GradientButton>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default InterviewRoomPage;

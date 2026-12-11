@@ -1,0 +1,90 @@
+package store
+
+import (
+	"defineai-backend/internal/auth"
+	"defineai-backend/internal/models"
+	"strings"
+	"time"
+)
+
+// ApplyForJob creates a single application using the authenticated identity.
+// The same record is visible to the recruiting workflow and the applicant.
+func (s *Store) ApplyForJob(user models.User, roleID string) (models.CandidateRecord, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var job *models.InterviewTemplate
+	for i := range s.templates {
+		if s.templates[i].ID == roleID {
+			job = &s.templates[i]
+			break
+		}
+	}
+	if job == nil || job.OpenPositions <= 0 {
+		return models.CandidateRecord{}, false, ErrNotFound
+	}
+	for _, c := range s.candidates {
+		if c.RoleID == roleID && strings.EqualFold(c.Email, user.Email) {
+			return c, false, nil
+		}
+	}
+	rec := models.CandidateRecord{ApplicantID: user.ID, HiringOwnerID: job.HiringOwnerID, ID: auth.GenerateRandomID("cand"), Name: user.Name, Email: user.Email, RoleID: roleID, RoleTitle: job.RoleTitle, AppliedAt: time.Now().UTC().Format(time.RFC3339), Status: "New", Summary: "Application received. Interview pending.", Strengths: []string{}, Improvements: []string{}, Transcript: []models.TranscriptTurn{}}
+	previous := s.candidates
+	s.candidates = append([]models.CandidateRecord{rec}, s.candidates...)
+	if err := s.persistLocked(); err != nil {
+		s.candidates = previous
+		return models.CandidateRecord{}, false, err
+	}
+	return rec, true, nil
+}
+
+func (s *Store) MyApplications(email string) []models.CandidateRecord {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	result := make([]models.CandidateRecord, 0)
+	for _, c := range s.candidates {
+		if strings.EqualFold(c.Email, email) {
+			result = append(result, c)
+		}
+	}
+	return result
+}
+
+// ScheduleInterview records an in-app invitation on the application.
+func (s *Store) ScheduleInterview(id string, schedule models.InterviewSchedule) (models.CandidateRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, c := range s.candidates {
+		if c.ID == id && c.Status != "Rejected" && c.InterviewedAt == "" {
+			updated := c
+			updated.InterviewSchedule = &schedule
+			s.candidates[i] = updated
+			if err := s.persistLocked(); err != nil {
+				s.candidates[i] = c
+				return models.CandidateRecord{}, err
+			}
+			return updated, nil
+		}
+	}
+	return models.CandidateRecord{}, ErrNotFound
+}
+
+// CareerProfileApplicant resolves only a real application submitted to this job owner.
+func (s *Store) CareerProfileApplicant(recruiterID, applicationID string) (models.User, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if recruiterID == "" {
+		return models.User{}, false
+	}
+	for _, application := range s.candidates {
+		if application.ID != applicationID || application.HiringOwnerID != recruiterID || application.ApplicantID == "" {
+			continue
+		}
+		for _, account := range s.users {
+			if account.ID == application.ApplicantID && account.Role == "candidate" && !account.VerificationPending {
+				return account.ToPublic(), true
+			}
+		}
+		break
+	}
+	return models.User{}, false
+}

@@ -1,0 +1,35 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.csv
+*.pem
+*.key
+client_secret_*.json
+github_oauth*.json
+/env/
+/backend/env/
+
+# Backend runtime data & binaries
+/backend/data/
+/backend/defineai-backend
+/backend/*.exe
+/backend/*.test
+*.exe
+
+# Frontend dependencies, build & test artifacts
+node_modules/
+/Frontend/dist/
+/Frontend/.vite/
+/Frontend/coverage/
+/Frontend/test-results/
+/Frontend/playwright-report/
+*.tsbuildinfo
+
+# Logs & OS / editor files
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

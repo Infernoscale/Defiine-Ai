@@ -1,0 +1,11 @@
+.env
+data/
+*.csv
+*.pem
+*.key
+*.exe
+defineai-backend
+.env.*
+!.env.example
+client_secret_*.json
+env/

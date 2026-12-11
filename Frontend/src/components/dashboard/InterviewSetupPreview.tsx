@@ -1,0 +1,52 @@
+import { SelectDropdown } from '../ui/SelectDropdown';
+import { useState, type FormEvent } from 'react';
+import { CalendarClock, Video } from 'lucide-react';
+import type { CandidateRecord, InterviewTemplate } from '../../types/domain';
+
+interface Props {
+  templates: InterviewTemplate[];
+  candidates: CandidateRecord[];
+  onSchedule: (id: string, startsAt: string, durationMinutes: number) => Promise<void>;
+  preview: boolean;
+}
+
+// Review-only UI: scheduling and agent orchestration remain separate backend services.
+export function InterviewSetupPreview({ templates, candidates, onSchedule, preview }: Props) {
+  const [roleId, setRoleId] = useState(templates[0]?.id ?? '');
+  const [candidateId, setCandidateId] = useState('');
+  const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  const [duration, setDuration] = useState('35');
+  const [draft, setDraft] = useState<{ name: string; title: string; date: string; time: string; duration: string } | null>(null);
+  const role = templates.find(t => t.id === roleId);
+  const eligible = candidates.filter(c => c.roleId === roleId && c.status !== 'Rejected' && !c.interviewedAt);
+  const candidate = eligible.find(c => c.id === candidateId);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const date = String(form.get('date') ?? '');
+    const time = String(form.get('time') ?? '');
+    if (!role || !candidate || !date || !time) return;
+    const startsAt=new Date(`${date}T${time}`);
+    if(!Number.isFinite(startsAt.getTime())||startsAt.getTime()<=Date.now()){setError('Choose a time in the future.');return;}
+    setBusy(true);setError('');
+    try{await onSchedule(candidate.id,startsAt.toISOString(),Number(duration));}catch(e){setError(e instanceof Error?e.message:'Unable to schedule interview.');return;}finally{setBusy(false);}
+    setDraft({ name: candidate.name, title: role.roleTitle, date, time, duration });
+  };
+  return <section className="profile-section interview-setup-preview" aria-label="Create video interview">
+    <header><div className="interview-setup-label"><Video size={17} aria-hidden="true"/> Video interview{preview ? " · Design preview" : ""}</div><h2>Create an interview</h2><p>Choose a role, candidate and time for an AI-led video interview. The interview will appear in the candidate’s workspace.</p></header>
+    <form onSubmit={submit} className="profile-editor">
+      <div className="profile-grid">
+        <label>Job / interview template<SelectDropdown ariaLabel="Job / interview template" value={roleId} onChange={v=>{setRoleId(v);setCandidateId('');setDraft(null);}} placeholder="Choose a role" options={templates.map(t=>({value:t.id,label:t.roleTitle}))}/></label>
+        <label>Candidate<SelectDropdown ariaLabel="Candidate" value={candidateId} onChange={v=>{setCandidateId(v);setDraft(null);}} placeholder={eligible.length?'Select a candidate':'No eligible candidates'} options={eligible.map(c=>({value:c.id,label:`${c.name} · ${c.status}`}))}/></label>
+        <label>Interview date<input type="date" name="date" required onInput={()=>setDraft(null)}/></label>
+        <label>Start time (local)<input type="time" name="time" required onInput={()=>setDraft(null)}/></label>
+        <label>Duration<SelectDropdown ariaLabel="Duration" value={duration} onChange={v=>{setDuration(v);setDraft(null);}} options={['20','35','45','60'].map(v=>({value:v,label:v+' minutes'}))}/></label>
+        <label>Interview format<input readOnly value="AI-led video call" /></label>
+      </div>
+      <div className="interview-setup-details"><CalendarClock size={18} aria-hidden="true"/><div><strong>Candidate room</strong><p>Camera and microphone check, fullscreen entry, interview prompts and attention warnings. The real agent and session service are connected separately.</p></div></div>
+      <div className="profile-actions"><button className="hero-cta hero-cta-primary" type="submit" disabled={!candidate||busy}>{busy?"Scheduling…":"Schedule interview"}</button></div>
+    </form>
+    {error&&<p className="profile-error" role="alert">{error}</p>}
+    {draft&&<section aria-live="polite" className="interview-invitation-draft"><h3>Interview scheduled</h3><p><strong>{draft.name}</strong> · {draft.title}</p><p>{draft.date} at {draft.time} · {draft.duration} minutes · Video interview</p><p className="profile-muted">{preview?"Saved to the shared demo. No email sent.":"In-app invitation saved. Email delivery is not configured for interview invitations."}</p></section>}
+  </section>;
+}
