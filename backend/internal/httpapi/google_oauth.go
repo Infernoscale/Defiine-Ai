@@ -18,6 +18,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"defineai-backend/internal/store"
 )
 
 const (
@@ -344,6 +346,10 @@ func (s *Server) handleGoogleOAuthCallback(w http.ResponseWriter, r *http.Reques
 
 	token, user, err := s.store.UpsertOAuthUser(profile.Name, profile.Email, statePayload.Role)
 	if err != nil {
+		if errors.Is(err, store.ErrOAuthRoleMismatch) {
+			writeError(w, http.StatusConflict, "oauth_role_mismatch", "This email is registered under a different account role. Select your original role to sign in.")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "oauth_user_failed", "Failed to complete Google sign-in.")
 		return
 	}

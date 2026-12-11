@@ -20,6 +20,7 @@ import (
 var (
 	ErrNotFound           = errors.New("not found")
 	ErrEmailExists        = errors.New("email already registered")
+	ErrOAuthRoleMismatch  = errors.New("email registered under a different account role")
 	ErrBadCredentials     = errors.New("invalid email or password")
 	ErrOAuthAccountGoogle = errors.New("account created via Google sign-in")
 	ErrOAuthAccountGitHub = errors.New("account created via GitHub sign-in")
@@ -461,11 +462,14 @@ func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string) 
 		s.users = append(s.users, stored)
 		found = &s.users[len(s.users)-1]
 	} else {
+		// A role selected during OAuth must never change an existing account role.
+		if found.Role != role {
+			return "", models.User{}, ErrOAuthRoleMismatch
+		}
 		if cleanName != "" && found.Name == "" {
 			found.Name = cleanName
 		}
 		found.AuthProvider = cleanProvider
-		found.Role = role
 		found.VerificationPending = false
 		found.VerificationDeadline = 0
 		found.VerificationOTPHash = ""

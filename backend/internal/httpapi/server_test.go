@@ -270,6 +270,29 @@ func TestGoogleOAuthStartAndCallback(t *testing.T) {
 		t.Fatalf("unexpected callback user/token: %+v", cbBody)
 	}
 
+	// Choosing another role must not mutate the existing account or issue a token.
+	wrongStart := doJSON(t, h, http.MethodGet, "/api/auth/google/start?role=candidate", "", nil)
+	if wrongStart.Code != http.StatusOK {
+		t.Fatalf("opposite-role OAuth start status = %d", wrongStart.Code)
+	}
+	var wrongBody struct { AuthURL string `json:"authUrl"` }
+	if err := json.Unmarshal(wrongStart.Body.Bytes(), &wrongBody); err != nil {
+		t.Fatal(err)
+	}
+	wrongURL, err := url.Parse(wrongBody.AuthURL)
+	if err != nil || wrongURL.Query().Get("state") == "" {
+		t.Fatalf("missing opposite-role OAuth state: %v", err)
+	}
+	wrongCallback := doJSON(t, h, http.MethodPost, "/api/auth/google/callback", "", map[string]any{"code": "mock-role-mismatch-code", "state": wrongURL.Query().Get("state")})
+	if wrongCallback.Code != http.StatusConflict {
+		t.Fatalf("expected role conflict, got %d: %s", wrongCallback.Code, wrongCallback.Body.String())
+	}
+	var originalUser struct { User struct { Role string `json:"role"` } `json:"user"` }
+	originalMe := doJSON(t, h, http.MethodGet, "/api/auth/me", cbBody.Token, nil)
+	if originalMe.Code != http.StatusOK || json.Unmarshal(originalMe.Body.Bytes(), &originalUser) != nil || originalUser.User.Role != cbBody.User.Role {
+		t.Fatalf("existing role changed or session invalidated: %s", originalMe.Body.String())
+	}
+
 	// 3. Verify issued token works on /api/auth/me
 	meRes := doJSON(t, h, http.MethodGet, "/api/auth/me", cbBody.Token, nil)
 	if meRes.Code != http.StatusOK {
@@ -450,6 +473,29 @@ func TestGitHubOAuthStartAndCallback(t *testing.T) {
 	}
 	if cbBody.Token == "" || cbBody.User.Email != "devcand@example.com" || cbBody.User.Role != "candidate" || cbBody.User.AuthProvider != "github" {
 		t.Fatalf("unexpected github callback user/token: %+v", cbBody)
+	}
+
+	// Choosing another role must not mutate the existing account or issue a token.
+	wrongStart := doJSON(t, h, http.MethodGet, "/api/auth/github/start?role=recruiter", "", nil)
+	if wrongStart.Code != http.StatusOK {
+		t.Fatalf("opposite-role OAuth start status = %d", wrongStart.Code)
+	}
+	var wrongBody struct { AuthURL string `json:"authUrl"` }
+	if err := json.Unmarshal(wrongStart.Body.Bytes(), &wrongBody); err != nil {
+		t.Fatal(err)
+	}
+	wrongURL, err := url.Parse(wrongBody.AuthURL)
+	if err != nil || wrongURL.Query().Get("state") == "" {
+		t.Fatalf("missing opposite-role OAuth state: %v", err)
+	}
+	wrongCallback := doJSON(t, h, http.MethodPost, "/api/auth/github/callback", "", map[string]any{"code": "mock-role-mismatch-code", "state": wrongURL.Query().Get("state")})
+	if wrongCallback.Code != http.StatusConflict {
+		t.Fatalf("expected role conflict, got %d: %s", wrongCallback.Code, wrongCallback.Body.String())
+	}
+	var originalUser struct { User struct { Role string `json:"role"` } `json:"user"` }
+	originalMe := doJSON(t, h, http.MethodGet, "/api/auth/me", cbBody.Token, nil)
+	if originalMe.Code != http.StatusOK || json.Unmarshal(originalMe.Body.Bytes(), &originalUser) != nil || originalUser.User.Role != cbBody.User.Role {
+		t.Fatalf("existing role changed or session invalidated: %s", originalMe.Body.String())
 	}
 
 	meRes := doJSON(t, h, http.MethodGet, "/api/auth/me", cbBody.Token, nil)
