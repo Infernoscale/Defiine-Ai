@@ -462,3 +462,6 @@ export async function fetchJobImage(token:string,id:string,slot:number,signal:Ab
 
 export const fetchNotificationRead=(token:string,signal:AbortSignal)=>requestJSON<{read:string[]}>('/api/notifications/read',{token,signal});
 export const markNotificationRead=(token:string,ids:string[])=>requestJSON<{read:string[]}>('/api/notifications/read',{token,method:'PUT',body:JSON.stringify({ids})});
+
+export const startGitHubLink=(token:string)=>requestJSON<{configured:boolean;authUrl?:string}>('/api/auth/github/link',{method:'POST',token,timeoutMs:15000});
+export const completeGitHubLink=(token:string,code:string,state:string)=>requestJSON<{linked:boolean;user:AuthUser}>('/api/auth/github/callback',{method:'POST',token,body:JSON.stringify({code,state}),timeoutMs:30000});

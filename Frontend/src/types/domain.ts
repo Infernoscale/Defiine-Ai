@@ -162,6 +162,7 @@ export interface PlatformState {
 export type UserRole = 'candidate' | 'recruiter';
 
 export interface AuthUser {
+  githubConnected?:boolean;
   id: string;
   name: string;
   email: string;

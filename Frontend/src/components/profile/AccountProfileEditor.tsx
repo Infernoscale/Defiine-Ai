@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { BadgeCheck, Bell, Briefcase, Building2, CalendarClock, ChartNoAxesColumn, CheckCircle2, Circle, Download, FileText, GraduationCap, Image as ImageIcon, Link2, Shield, SlidersHorizontal, UploadCloud, Pencil, Plus, Trash2, UserRound, Video, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { GitHubConnectedAccount } from './GitHubConnectedAccount';
 import { CreateGooglePasswordForm } from './CreateGooglePasswordForm';
 import { LinksEditor, ProfileLinksList } from './ProfileLinks';
 import { useProfile } from '../../context/ProfileContext';
@@ -470,6 +471,7 @@ export function ProfileSettings({ children, notifications, appearance, initialSe
             >Reset password</Link>}
           </div>
           {accountProvider === 'google' && !hasPassword && <CreateGooglePasswordForm/>}
+          <GitHubConnectedAccount/>
         </div>}
         {section === 'interviews' && <div className="profile-settings-group">
           <header><h2>Interview settings</h2><p>Choose when interview prompts and responses are read aloud.</p></header>

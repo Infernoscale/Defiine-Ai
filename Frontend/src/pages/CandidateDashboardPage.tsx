@@ -89,7 +89,7 @@ export function CandidateDashboardPage() {
   const { templates, candidates, voiceSettings, updateVoiceSettings, completeInterview, applyForJob } = usePlatform();
   const navigate = useNavigate();
   const appearance = useWorkspaceAppearance();
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>();
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>(()=>new URLSearchParams(window.location.search).get('section')==='security'?'security':undefined);
 
   const [activeTab, setActiveTab] = useState<CandidateTab>(() => {
     {
