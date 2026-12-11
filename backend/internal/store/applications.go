@@ -50,11 +50,11 @@ func (s *Store) MyApplications(email string) []models.CandidateRecord {
 }
 
 // ScheduleInterview records an in-app invitation on the application.
-func (s *Store) ScheduleInterview(id string, schedule models.InterviewSchedule) (models.CandidateRecord, error) {
+func (s *Store) ScheduleInterview(id string, schedule models.InterviewSchedule, owner ...string) (models.CandidateRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, c := range s.candidates {
-		if c.ID == id && c.Status != "Rejected" && c.InterviewedAt == "" {
+		if c.ID == id && c.Status != "Rejected" && c.InterviewedAt == "" && (len(owner)==0 || c.HiringOwnerID==owner[0]) {
 			updated := c
 			updated.InterviewSchedule = &schedule
 			s.candidates[i] = updated

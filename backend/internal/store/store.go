@@ -563,11 +563,17 @@ func (s *Store) ListTemplates() []models.InterviewTemplate {
 }
 
 // GetDashboard returns templates, candidates, computed requisitions, and voice settings.
-func (s *Store) GetDashboard() ([]models.InterviewTemplate, []models.CandidateRecord, []models.RequisitionSummary, models.VoiceSettings) {
+func (s *Store) GetDashboard(owner ...string) ([]models.InterviewTemplate, []models.CandidateRecord, []models.RequisitionSummary, models.VoiceSettings) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	tpls := append([]models.InterviewTemplate(nil), s.templates...)
-	cands := append([]models.CandidateRecord(nil), s.candidates...)
+	tpls := make([]models.InterviewTemplate, 0, len(s.templates))
+	for _, tpl := range s.templates {
+		if len(owner)==0 || tpl.HiringOwnerID==owner[0] { tpls=append(tpls,tpl) }
+	}
+	cands := make([]models.CandidateRecord, 0, len(s.candidates))
+	for _, candidate := range s.candidates {
+		if len(owner)==0 || candidate.HiringOwnerID==owner[0] { cands=append(cands,candidate) }
+	}
 	reqs := ComputeRequisitions(tpls, cands)
 	return tpls, cands, reqs, s.voiceSettings
 }
@@ -623,10 +629,15 @@ func (s *Store) ListInterviews(user *models.User) []models.InterviewSession {
 	defer s.mu.RUnlock()
 	out := make([]models.InterviewSession, 0, len(s.interviews))
 	for _, sess := range s.interviews {
-		if user != nil && user.Role == "candidate" {
-			if sess.UserID != user.ID && !strings.EqualFold(sess.CandidateEmail, user.Email) {
-				continue
+		if user != nil && sess.UserID != user.ID {
+			// Recruiters may see sessions for their own job and applicant only.
+			allowed := false
+			if user.Role=="recruiter" {
+				for _, application := range s.candidates {
+					if application.HiringOwnerID==user.ID && application.ApplicantID!="" && application.ApplicantID==sess.UserID && application.RoleID==sess.RoleID { allowed=true; break }
+				}
 			}
+			if !allowed { continue }
 		}
 		out = append(out, sess)
 	}
@@ -899,13 +910,14 @@ func (s *Store) CompleteInterview(id, integrityNote string, fallbackTurns []mode
 }
 
 // ListCandidates filters candidates by optional roleId, status, and search query.
-func (s *Store) ListCandidates(roleID, status, q string) []models.CandidateRecord {
+func (s *Store) ListCandidates(roleID, status, q string, owner ...string) []models.CandidateRecord {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	qLower := strings.ToLower(strings.TrimSpace(q))
 	out := make([]models.CandidateRecord, 0, len(s.candidates))
-	for _, c := range s.candidates {
+ 	for _, c := range s.candidates {
+		if len(owner)>0 && c.HiringOwnerID!=owner[0] { continue }
 		if roleID != "" && roleID != "ALL" && c.RoleID != roleID {
 			continue
 		}
@@ -925,12 +937,13 @@ func (s *Store) ListCandidates(roleID, status, q string) []models.CandidateRecor
 }
 
 // UpdateCandidate patches status and/or recruiterNotes on a CandidateRecord.
-func (s *Store) UpdateCandidate(id string, status *string, recruiterNotes *string) (models.CandidateRecord, error) {
+func (s *Store) UpdateCandidate(id string, status *string, recruiterNotes *string, owner ...string) (models.CandidateRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	for i := range s.candidates {
-		if s.candidates[i].ID == id {
+		if s.candidates[i].ID == id && (len(owner)==0 || s.candidates[i].HiringOwnerID==owner[0]) {
+			prior := s.candidates[i]
 			if status != nil {
 				s.candidates[i].Status = *status
 			}
@@ -939,6 +952,7 @@ func (s *Store) UpdateCandidate(id string, status *string, recruiterNotes *strin
 			}
 			updated := s.candidates[i]
 			if err := s.persistLocked(); err != nil {
+				s.candidates[i] = prior
 				return models.CandidateRecord{}, err
 			}
 			return updated, nil
@@ -988,7 +1002,7 @@ func (s *Store) CreateScorecard(cand models.CandidateRecord) (models.CandidateRe
 }
 
 // UpsertTemplate creates or updates an InterviewTemplate and returns (template, isNew, err).
-func (s *Store) UpsertTemplate(tpl models.InterviewTemplate) (models.InterviewTemplate, bool, error) {
+func (s *Store) UpsertTemplate(tpl models.InterviewTemplate, owner ...string) (models.InterviewTemplate, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1009,6 +1023,7 @@ func (s *Store) UpsertTemplate(tpl models.InterviewTemplate) (models.InterviewTe
 
 	for i := range s.templates {
 		if s.templates[i].ID == tpl.ID {
+			if len(owner)>0 && s.templates[i].HiringOwnerID!=owner[0] { return models.InterviewTemplate{},false,ErrNotFound }
 			tpl.HiringOwnerID = s.templates[i].HiringOwnerID
 			s.templates[i] = tpl
 			for j := range s.candidates {
@@ -1031,7 +1046,7 @@ func (s *Store) UpsertTemplate(tpl models.InterviewTemplate) (models.InterviewTe
 }
 
 // DeleteTemplate deletes a template unless it is the last remaining one.
-func (s *Store) DeleteTemplate(id string) error {
+func (s *Store) DeleteTemplate(id string, owner ...string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1040,7 +1055,7 @@ func (s *Store) DeleteTemplate(id string) error {
 	}
 	idx := -1
 	for i := range s.templates {
-		if s.templates[i].ID == id {
+		if s.templates[i].ID == id && (len(owner)==0 || s.templates[i].HiringOwnerID==owner[0]) {
 			idx = i
 			break
 		}
@@ -1053,7 +1068,7 @@ func (s *Store) DeleteTemplate(id string) error {
 }
 
 // UpdateRequisitionPositions updates openPositions for an existing templateId.
-func (s *Store) UpdateRequisitionPositions(templateID string, openPositions int) (models.RequisitionSummary, models.InterviewTemplate, error) {
+func (s *Store) UpdateRequisitionPositions(templateID string, openPositions int, owner ...string) (models.RequisitionSummary, models.InterviewTemplate, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1061,7 +1076,7 @@ func (s *Store) UpdateRequisitionPositions(templateID string, openPositions int)
 		openPositions = 0
 	}
 	for i := range s.templates {
-		if s.templates[i].ID == templateID {
+		if s.templates[i].ID == templateID && (len(owner)==0 || s.templates[i].HiringOwnerID==owner[0]) {
 			s.templates[i].OpenPositions = openPositions
 			if err := s.persistLocked(); err != nil {
 				return models.RequisitionSummary{}, models.InterviewTemplate{}, err

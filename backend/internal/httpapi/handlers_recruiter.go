@@ -10,11 +10,18 @@ import (
 	"defineai-backend/internal/store"
 )
 
+// An authenticated recruiter is scoped to their own records. Only the
+// explicitly unauthenticated non-strict demo retains its legacy global view.
+func (s *Server) hiringScope(r *http.Request) []string {
+	if account:=s.resolveAuth(r).user; account!=nil { return []string{account.ID} }
+	return nil
+}
+
 func (s *Server) handleRecruiterDashboard(w http.ResponseWriter, r *http.Request) {
 	if !s.checkRecruiterAccess(w, r) {
 		return
 	}
-	tpls, cands, reqs, vs := s.store.GetDashboard()
+	tpls, cands, reqs, vs := s.store.GetDashboard(s.hiringScope(r)...)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"templates":     tpls,
 		"candidates":    cands,
@@ -27,7 +34,7 @@ func (s *Server) handleListRequisitions(w http.ResponseWriter, r *http.Request) 
 	if !s.checkRecruiterAccess(w, r) {
 		return
 	}
-	_, _, reqs, _ := s.store.GetDashboard()
+	_, _, reqs, _ := s.store.GetDashboard(s.hiringScope(r)...)
 	writeJSON(w, http.StatusOK, map[string]any{"requisitions": reqs})
 }
 
@@ -49,7 +56,7 @@ func (s *Server) handleCreateOrUpdateRequisition(w http.ResponseWriter, r *http.
 		if opRaw, ok := raw["openPositions"]; ok {
 			_ = json.Unmarshal(opRaw, &openPos)
 		}
-		reqSum, tpl, err := s.store.UpdateRequisitionPositions(tplID, openPos)
+		reqSum, tpl, err := s.store.UpdateRequisitionPositions(tplID, openPos, s.hiringScope(r)...)
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				writeError(w, http.StatusNotFound, "template_not_found", "Requisition template not found.")
@@ -75,12 +82,13 @@ func (s *Server) handleCreateOrUpdateRequisition(w http.ResponseWriter, r *http.
 	if account := s.resolveAuth(r).user; account != nil {
 		tpl.HiringOwnerID = account.ID
 	}
-	saved, isNew, err := s.store.UpsertTemplate(tpl)
+	saved, isNew, err := s.store.UpsertTemplate(tpl,s.hiringScope(r)...)
 	if err != nil {
+		if errors.Is(err,store.ErrNotFound) {writeError(w,404,"template_not_found","Template not found.");return}
 		writeError(w, http.StatusInternalServerError, "requisition_create_failed", "Failed to create requisition.")
 		return
 	}
-	_, cands, _, _ := s.store.GetDashboard()
+	_, cands, _, _ := s.store.GetDashboard(s.hiringScope(r)...)
 	reqs := store.ComputeRequisitions([]models.InterviewTemplate{saved}, cands)
 	status := http.StatusOK
 	if isNew {
@@ -104,7 +112,7 @@ func (s *Server) handlePatchRequisition(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON.")
 		return
 	}
-	reqSum, _, err := s.store.UpdateRequisitionPositions(id, body.OpenPositions)
+	reqSum, _, err := s.store.UpdateRequisitionPositions(id, body.OpenPositions, s.hiringScope(r)...)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "requisition_not_found", "Requisition not found.")
@@ -121,7 +129,7 @@ func (s *Server) handleListCandidates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	cands := s.store.ListCandidates(q.Get("roleId"), q.Get("status"), q.Get("q"))
+	cands := s.store.ListCandidates(q.Get("roleId"), q.Get("status"), q.Get("q"), s.hiringScope(r)...)
 	writeJSON(w, http.StatusOK, map[string]any{"candidates": cands})
 }
 
@@ -142,7 +150,7 @@ func (s *Server) handlePatchCandidate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_status", "Invalid candidate status.")
 		return
 	}
-	updated, err := s.store.UpdateCandidate(id, body.Status, body.RecruiterNotes)
+	updated, err := s.store.UpdateCandidate(id, body.Status, body.RecruiterNotes, s.hiringScope(r)...)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "candidate_not_found", "Candidate not found.")
@@ -159,7 +167,7 @@ func (s *Server) handleListScorecards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	candID := r.URL.Query().Get("candidateId")
-	cands := s.store.ListCandidates("", "", "")
+	cands := s.store.ListCandidates("", "", "", s.hiringScope(r)...)
 	if candID != "" {
 		filtered := make([]models.CandidateRecord, 0, 1)
 		for _, c := range cands {
@@ -176,6 +184,7 @@ func (s *Server) handleCreateScorecard(w http.ResponseWriter, r *http.Request) {
 	if !s.checkRecruiterAccess(w, r) {
 		return
 	}
+	if len(s.hiringScope(r))>0 {writeError(w,403,"scorecard_requires_interview","Scorecards are created by completed interviews.");return}
 	var cand models.CandidateRecord
 	if err := decodeJSON(r, &cand); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON.")
@@ -197,7 +206,8 @@ func (s *Server) handleRecruiterListTemplates(w http.ResponseWriter, r *http.Req
 	if !s.checkRecruiterAccess(w, r) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"templates": s.store.ListTemplates()})
+	tpls,_,_,_:=s.store.GetDashboard(s.hiringScope(r)...)
+	writeJSON(w, http.StatusOK, map[string]any{"templates": tpls})
 }
 
 func (s *Server) handleRecruiterUpsertTemplate(w http.ResponseWriter, r *http.Request) {
@@ -217,8 +227,9 @@ func (s *Server) handleRecruiterUpsertTemplate(w http.ResponseWriter, r *http.Re
 	if account := s.resolveAuth(r).user; account != nil {
 		tpl.HiringOwnerID = account.ID
 	}
-	saved, isNew, err := s.store.UpsertTemplate(tpl)
+	saved, isNew, err := s.store.UpsertTemplate(tpl,s.hiringScope(r)...)
 	if err != nil {
+		if errors.Is(err,store.ErrNotFound) {writeError(w,404,"template_not_found","Template not found.");return}
 		writeError(w, http.StatusInternalServerError, "template_save_failed", "Failed to save template.")
 		return
 	}
@@ -234,7 +245,7 @@ func (s *Server) handleRecruiterDeleteTemplate(w http.ResponseWriter, r *http.Re
 		return
 	}
 	id := r.PathValue("id")
-	if err := s.store.DeleteTemplate(id); err != nil {
+	if err := s.store.DeleteTemplate(id,s.hiringScope(r)...); err != nil {
 		switch {
 		case errors.Is(err, store.ErrLastTemplate):
 			writeError(w, http.StatusBadRequest, "last_template", "Cannot delete the last remaining template.")
@@ -269,6 +280,7 @@ func (s *Server) handleResetDemo(w http.ResponseWriter, r *http.Request) {
 	if !s.checkRecruiterAccess(w, r) {
 		return
 	}
+	if len(s.hiringScope(r))>0 {writeError(w,403,"demo_only","Demo reset is not available for authenticated accounts.");return}
 	tpls, cands, reqs, vs, err := s.store.ResetDemoData()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "reset_failed", "Failed to reset demo data.")
