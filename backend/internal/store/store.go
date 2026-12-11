@@ -1064,6 +1064,7 @@ func (s *Store) UpsertTemplate(tpl models.InterviewTemplate, owner ...string) (m
 		if s.templates[i].ID == tpl.ID {
 			if len(owner)>0 && s.templates[i].HiringOwnerID!=owner[0] { return models.InterviewTemplate{},false,ErrNotFound }
 			tpl.HiringOwnerID = s.templates[i].HiringOwnerID
+			tpl.Images = s.templates[i].Images // media metadata is managed only by dedicated endpoints
 			s.templates[i] = tpl
 			for j := range s.candidates {
 				if s.candidates[j].RoleID == tpl.ID {
@@ -1077,6 +1078,7 @@ func (s *Store) UpsertTemplate(tpl models.InterviewTemplate, owner ...string) (m
 		}
 	}
 
+	tpl.Images=nil
 	s.templates = append([]models.InterviewTemplate{tpl}, s.templates...)
 	if err := s.persistLocked(); err != nil {
 		return models.InterviewTemplate{}, false, err
@@ -1110,6 +1112,7 @@ func (s *Store) DeleteTemplate(id string, owner ...string) error {
 			if interview.RoleID==id {return ErrJobHasApplications}
 		}
 	}
+	if len(s.templates[idx].Images)>0{return ErrJobHasImages}
 	previous:=append([]models.InterviewTemplate(nil),s.templates...)
 	s.templates = append(s.templates[:idx], s.templates[idx+1:]...)
 	if err:=s.persistLocked();err!=nil {s.templates=previous;return err}

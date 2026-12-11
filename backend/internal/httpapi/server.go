@@ -110,6 +110,9 @@ func (s *Server) registerRoutes() {
  s.mux.HandleFunc("GET /api/candidate/job-activity",s.handleJobActivity)
  s.mux.HandleFunc("GET /api/candidate/jobs/{id}/company",s.handleJobCompany)
  s.mux.HandleFunc("GET /api/candidate/jobs/{id}/company/logo",s.handleJobCompanyLogo)
+ s.mux.HandleFunc("GET /api/jobs/{id}/images/{slot}",s.handleJobImage)
+ s.mux.HandleFunc("PUT /api/recruiter/jobs/{id}/images/{slot}",s.handleUploadJobImage)
+ s.mux.HandleFunc("DELETE /api/recruiter/jobs/{id}/images/{slot}",s.handleDeleteJobImage)
  s.mux.HandleFunc("PUT /api/candidate/job-activity/{id}",s.handleUpdateJobActivity)
 
 	// Public Templates

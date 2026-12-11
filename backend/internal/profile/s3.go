@@ -58,7 +58,7 @@ func NewS3Blobs(bucket string, cfg aws.Config) (*S3Blobs, error) {
 }
 
 func isScopedS3Key(key string) bool {
-	for _, prefix := range []string{"candidate-logos/", "company-logos/", "resumes/", "resumes-json/", "profile-covers/"} {
+	for _, prefix := range []string{"candidate-logos/", "company-logos/", "resumes/", "resumes-json/", "profile-covers/", "job-images/"} {
 		if strings.HasPrefix(key, prefix) {
 			return true
 		}

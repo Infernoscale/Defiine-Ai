@@ -87,7 +87,18 @@ type InterviewQuestion struct {
 }
 
 // InterviewTemplate mirrors Frontend/src/types/domain.ts InterviewTemplate.
+// JobImage exposes metadata only. Object keys are derived on the server.
+type JobImage struct {
+ Slot int `json:"slot"`
+ ID string `json:"id"`
+ Name string `json:"name"`
+ ContentType string `json:"contentType"`
+ Size int64 `json:"size"`
+ UpdatedAt string `json:"updatedAt"`
+}
+
 type InterviewTemplate struct {
+ Images []JobImage `json:"images,omitempty"`
  HiringOwnerID string `json:"hiringOwnerId,omitempty"`
 	ID                  string              `json:"id"`
 	RoleTitle           string              `json:"roleTitle"`

@@ -13,7 +13,7 @@ import (
 )
 
 var safeID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
-var safeKey = regexp.MustCompile(`^([a-f0-9]{32}|(candidate-logos|company-logos|resumes|resumes-json|profile-covers)/[a-zA-Z0-9_-]{1,100}/[a-f0-9]{32}(\.[a-z0-9]{2,5})?)$`)
+var safeKey = regexp.MustCompile(`^([a-f0-9]{32}|(candidate-logos|company-logos|resumes|resumes-json|profile-covers|job-images)/[a-zA-Z0-9_-]{1,100}/[a-f0-9]{32}(\.[a-z0-9]{2,5})?)$`)
 
 // Repository keeps profile metadata separate from the existing global snapshot.
 type Repository interface {
