@@ -588,7 +588,7 @@ func ComputeRequisitions(templates []models.InterviewTemplate, candidates []mode
 				continue
 			}
 			total++
-			if c.Status != "New" {
+			if c.InterviewedAt != "" {
 				interviewed++
 			}
 			if c.Status == "Shortlisted" {
@@ -663,7 +663,7 @@ func (s *Store) CreateInterview(userID, candidateName, candidateEmail, roleID st
 	if len(requireInvitation)>0 && requireInvitation[0] {
 		allowed:=false
 		for _,application:=range s.candidates {
-			if application.ApplicantID==userID && application.RoleID==roleID && application.HiringOwnerID==tpl.HiringOwnerID && application.InterviewSchedule!=nil && application.Status!="Rejected" && application.InterviewedAt=="" {allowed=true;break}
+			if application.ApplicantID==userID && application.RoleID==roleID && application.HiringOwnerID==tpl.HiringOwnerID && application.InterviewSchedule!=nil && application.Status!="Rejected" && application.Status!="Hired" && application.InterviewedAt=="" {allowed=true;break}
 		}
 		if !allowed{return models.InterviewSession{},models.InterviewTemplate{},ErrInterviewNotInvited}
 		for _,existing:=range s.interviews {
@@ -910,7 +910,7 @@ func (s *Store) CompleteInterview(id, integrityNote string, fallbackTurns []mode
  existingIndex := -1
  for i, application := range s.candidates {
   if application.RoleID == cand.RoleID && ((sess.UserID!=""&&application.ApplicantID==sess.UserID)||(sess.UserID==""&&strings.EqualFold(application.Email,cand.Email))) {
-   existingIndex=i; cand.Events=appendApplicationEvent(application,models.ApplicationEvent{Kind:"completed",At:now}); cand.ApplicantID=application.ApplicantID; cand.HiringOwnerID=application.HiringOwnerID; cand.ID=application.ID; cand.AppliedAt=application.AppliedAt; cand.InterviewSchedule=application.InterviewSchedule; if application.RecruiterNotes!="" {cand.RecruiterNotes=application.RecruiterNotes}; break
+   existingIndex=i; cand.Events=appendApplicationEvent(application,models.ApplicationEvent{Kind:"completed",At:now}); cand.ApplicantID=application.ApplicantID; cand.HiringOwnerID=application.HiringOwnerID; cand.ID=application.ID; cand.AppliedAt=application.AppliedAt; cand.InterviewSchedule=application.InterviewSchedule; if application.Status!="New" && application.Status!="Screening passed" {cand.Status=application.Status}; if application.RecruiterNotes!="" {cand.RecruiterNotes=application.RecruiterNotes}; break
   }
  }
 	if existingIndex<0 {cand.Events=[]models.ApplicationEvent{{Kind:"completed",At:now}}}
@@ -966,6 +966,7 @@ func (s *Store) UpdateCandidate(id string, status *string, recruiterNotes *strin
 		if s.candidates[i].ID == id && (len(owner)==0 || s.candidates[i].HiringOwnerID==owner[0]) {
 			prior := s.candidates[i]
 			if status != nil && *status!=prior.Status {
+				if *status=="AI Interviewed" && prior.InterviewedAt=="" {return models.CandidateRecord{},ErrInterviewNotReady}
 				s.candidates[i].Events=appendApplicationEvent(prior,models.ApplicationEvent{Kind:"status",At:time.Now().UTC().Format(time.RFC3339),Status:*status})
 				s.candidates[i].Status = *status
 			}

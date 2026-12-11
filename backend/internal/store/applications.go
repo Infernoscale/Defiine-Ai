@@ -55,7 +55,7 @@ func (s *Store) ScheduleInterview(id string, schedule models.InterviewSchedule, 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, c := range s.candidates {
-		if c.ID == id && c.Status != "Rejected" && c.InterviewedAt == "" && (len(owner)==0 || c.HiringOwnerID==owner[0]) {
+		if c.ID == id && c.Status != "Rejected" && c.Status != "Hired" && c.InterviewedAt == "" && (len(owner)==0 || c.HiringOwnerID==owner[0]) {
 			updated := c
 			kind:="scheduled"
 			if c.InterviewSchedule!=nil {kind="rescheduled"}

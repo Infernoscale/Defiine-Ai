@@ -160,6 +160,7 @@ func (s *Server) handlePatchCandidate(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "candidate_not_found", "Candidate not found.")
 			return
 		}
+		if errors.Is(err,store.ErrInterviewNotReady){writeError(w,409,"interview_not_ready","An interview must be completed first.");return}
 		writeError(w, http.StatusInternalServerError, "candidate_patch_failed", "Failed to update candidate.")
 		return
 	}

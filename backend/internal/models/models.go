@@ -240,6 +240,8 @@ type FinalInterviewEvaluation struct {
 // ValidCandidateStatuses lists allowed CandidateStatus values.
 var ValidCandidateStatuses = map[string]bool{
 	"New":            true,
+	"Screening passed": true,
+	"Hired": true,
 	"AI Interviewed": true,
 	"Shortlisted":    true,
 	"Advanced":       true,

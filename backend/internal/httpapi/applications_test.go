@@ -80,3 +80,21 @@ func TestInterviewInvitationAndReconnect(t *testing.T){
  resumed:=start()
  if first.ID!=resumed.ID||len(resumed.Turns)!=1{t.Fatal("reconnect lost interview progress")}
 }
+
+func TestManualScreeningAndHiringDecisions(t *testing.T){
+ st,err:=store.New(filepath.Join(t.TempDir(),"decisions.json"),"decision-secret");if err!=nil{t.Fatal(err)}
+ hr,owner,err:=st.RegisterUser("HR","decision-hr@example.test","ExamplePassword!","recruiter","Company",false);if err!=nil{t.Fatal(err)}
+ token,u,err:=st.RegisterUser("Applicant","decision-user@example.test","ExamplePassword!","candidate","",false);if err!=nil{t.Fatal(err)}
+ job,_,err:=st.UpsertTemplate(models.InterviewTemplate{HiringOwnerID:owner.ID,RoleTitle:"Engineer",OpenPositions:1,Questions:[]models.InterviewQuestion{{Prompt:"Describe a project"}}});if err!=nil{t.Fatal(err)}
+ app,_,err:=st.ApplyForJob(u,job.ID);if err!=nil{t.Fatal(err)}
+ h:=NewServer(st,Config{StrictAuth:true}).Handler()
+ route:="/api/recruiter/candidates/"+app.ID
+ if r:=doJSON(t,h,http.MethodPatch,route,hr,map[string]string{"status":"AI Interviewed"});r.Code!=409{t.Fatalf("false completion %d",r.Code)}
+ for _,status:=range []string{"Screening passed","Hired"}{
+  if r:=doJSON(t,h,http.MethodPatch,route,token,map[string]string{"status":status});r.Code!=403{t.Fatalf("candidate decision %d",r.Code)}
+  if r:=doJSON(t,h,http.MethodPatch,route,hr,map[string]string{"status":status});r.Code!=200{t.Fatalf("decision %d %s",r.Code,r.Body.String())}
+ }
+ records:=st.MyApplications(u.Email,u.ID)
+ if len(records)!=1||records[0].Status!="Hired"||len(records[0].Events)!=3||records[0].InterviewedAt!=""{t.Fatalf("incorrect decision history %+v",records)}
+ if _,err:=st.ScheduleInterview(app.ID,models.InterviewSchedule{StartsAt:time.Now().Add(time.Hour).Format(time.RFC3339),DurationMinutes:35},owner.ID);err==nil{t.Fatal("hired application still schedulable")}
+}
