@@ -26,13 +26,14 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { DefineLogo, GradientButton, StatusPill } from '../components/layout/BrandPrimitives';
+import { DefineLogo, GradientButton } from '../components/layout/BrandPrimitives';
 import { RecruiterDashboardCanvas } from '../components/dashboard/RecruiterDashboardCanvas';
 import { DeadlineDatePicker } from '../components/ui/DeadlineDatePicker';
 import { SelectDropdown } from '../components/ui/SelectDropdown';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
-import type { CandidateStatus, InterviewTemplate, JobImage } from '../types/domain';
+import { HiringReports } from '../components/recruiter/HiringReports';
+import type { InterviewTemplate, JobImage } from '../types/domain';
 import { jobPostingState } from '../utils/jobPosting';
 import {JobImageEditor,JobImageThumb,type JobImageChanges} from '../components/dashboard/JobImages';
 import {uploadJobImage,deleteJobImage} from '../api/client';
@@ -216,31 +217,6 @@ export function CompanyDashboardPage() {
   const aiShortlistedCount = useMemo(() => candidates.filter(
     c => c.status === 'Shortlisted' || c.status === 'Advanced'
   ).length, [candidates]);
-
-  const avgScores = useMemo(() => {
-    const scored = candidates.filter((c) => Boolean(c.interviewedAt));
-    if (scored.length === 0) {
-      return { overall: 0, technical: 0, communication: 0, problemSolving: 0, roleAlignment: 0 };
-    }
-    const sum = scored.reduce(
-      (acc, c) => ({
-        overall: acc.overall + c.overallScore,
-        technical: acc.technical + c.scores.technical,
-        communication: acc.communication + c.scores.communication,
-        problemSolving: acc.problemSolving + c.scores.problemSolving,
-        roleAlignment: acc.roleAlignment + c.scores.roleAlignment,
-      }),
-      { overall: 0, technical: 0, communication: 0, problemSolving: 0, roleAlignment: 0 }
-    );
-    const n = scored.length;
-    return {
-      overall: Math.round(sum.overall / n),
-      technical: Math.round(sum.technical / n),
-      communication: Math.round(sum.communication / n),
-      problemSolving: Math.round(sum.problemSolving / n),
-      roleAlignment: Math.round(sum.roleAlignment / n),
-    };
-  }, [candidates]);
 
   const handleAddSkill = (
     e: React.KeyboardEvent<HTMLInputElement>,
@@ -754,40 +730,7 @@ export function CompanyDashboardPage() {
             </div>
           )}
 
-          {activeTab === 'reports' && (
-            <div className="space-y-6">
-              <div className="border-b border-[#c5a09b]/25 pb-5">
-                <h1 className="font-display text-2xl font-bold text-[#281a1c]">
-                  Hiring Reports
-                </h1>
-                <p className="mt-1 text-sm text-[#514042]">
-                  Average competency performance across all interviewed candidates
-                </p>
-              </div>
-
-              <div className="workspace-report-grid"><section className="workspace-report-card"><h2>Application stages</h2><p>Current distribution of applications</p>{(['New','Screening passed','AI Interviewed','Shortlisted','Advanced','Hired','Rejected'] as CandidateStatus[]).map(stage=>{const count=candidates.filter(c=>c.status===stage).length;return <div className="workspace-report-row" key={stage}><StatusPill status={stage}/><span className="workspace-report-track"><i style={{width:`${candidates.length?count/candidates.length*100:0}%`}}/></span><strong>{count}</strong></div>})}</section><section className="workspace-report-card"><h2>Activity by role</h2><p>Applications and shortlisted candidates</p>{requisitions.map(r=><div className="workspace-report-role workspace-record-row" key={r.templateId}><strong>{r.roleTitle}</strong><span>{r.totalCandidates} applications · {r.shortlistedCount+r.advancedCount} shortlisted</span></div>)}</section></div>
-              <div className="workspace-metrics">
-                {[
-                  { label: 'Technical Depth', val: avgScores.technical },
-                  { label: 'Communication', val: avgScores.communication },
-                  { label: 'Problem Solving', val: avgScores.problemSolving },
-                  { label: 'Role Alignment', val: avgScores.roleAlignment },
-                ].map((metric) => (
-                  <div
-                    key={metric.label}
-                    className="workspace-metric"
-                  >
-                    <p className="workspace-metric-label">
-                      {metric.label}
-                    </p>
-                    <p className="workspace-metric-value">
-                      {candidates.some(c=>c.interviewedAt)?`${metric.val}%`:'—'}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          {activeTab==='reports'&&<HiringReports candidates={candidates} templates={templates} onReview={openProfile}/>}
 
           {activeTab === 'profile' && (
             <ProfileSummary onEdit={section => { setSettingsSection(section); setActiveTab('settings'); }} />

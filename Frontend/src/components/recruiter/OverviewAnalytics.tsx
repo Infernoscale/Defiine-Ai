@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import {completedInterviewRounds} from '../../utils/recruitmentReports';
 import {
   Bar,
   BarChart,
@@ -113,16 +114,14 @@ export function OverviewAnalytics({
       (sum, r) => sum + r.openPositions,
       0
     );
-    const completedInterviews = candidates.filter(
-      (c) => c.status !== 'New' && (c.transcript.length > 0 || c.overallScore > 0)
-    );
+    const completedInterviews = completedInterviewRounds(candidates);
     const shortlistedOrAdvanced = candidates.filter(
       (c) => c.status === 'Shortlisted' || c.status === 'Advanced'
     );
     const shortlistRate =
       completedInterviews.length > 0
         ? Math.round(
-            (shortlistedOrAdvanced.length / completedInterviews.length) * 100
+            (shortlistedOrAdvanced.filter(c=>completedInterviews.some(r=>r.applicationId===c.id)).length / new Set(completedInterviews.map(r=>r.applicationId)).size) * 100
           )
         : 0;
     const avgScore =
