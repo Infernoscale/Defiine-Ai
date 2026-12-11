@@ -253,6 +253,8 @@ func (s *Server) handleRecruiterDeleteTemplate(w http.ResponseWriter, r *http.Re
 	id := r.PathValue("id")
 	if err := s.store.DeleteTemplate(id,s.hiringScope(r)...); err != nil {
 		switch {
+		case errors.Is(err,store.ErrJobHasImages):
+			writeError(w,http.StatusConflict,"job_has_images","Remove the posting images before deleting this job.")
 		case errors.Is(err, store.ErrJobHasApplications):
 			writeError(w,http.StatusConflict,"job_has_applications","Close this posting to retain its applications and interview history.")
 		case errors.Is(err, store.ErrLastTemplate):

@@ -34,6 +34,8 @@ import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import type { CandidateStatus, InterviewTemplate } from '../types/domain';
 import { jobPostingState } from '../utils/jobPosting';
+import {JobImageEditor,JobImageThumb,type JobImageChanges} from '../components/dashboard/JobImages';
+import {uploadJobImage,deleteJobImage} from '../api/client';
 
 type SidebarTab =
   | 'dashboard'
@@ -113,7 +115,7 @@ export function CompanyDashboardPage() {
     candidates,
     requisitions,
     voiceSettings,
-    savePosting,
+    savePosting,refreshFromBackend,
     scheduleInterview,
     updateCandidateStatus, updateCandidateNotes,
     updateVoiceSettings,
@@ -173,6 +175,7 @@ export function CompanyDashboardPage() {
   const [internshipWeeks,setInternshipWeeks]=useState('');
   const [jobLink,setJobLink]=useState('');
   const [editingJob,setEditingJob]=useState<InterviewTemplate|null>(null);
+  const [imageChanges,setImageChanges]=useState<JobImageChanges>({});
   const [jobListView,setJobListView]=useState<'active'|'scheduled'|'history'|'hidden'>('active');
   const [jobBusy,setJobBusy]=useState(false);
   const [jobError,setJobError]=useState('');
@@ -264,6 +267,7 @@ export function CompanyDashboardPage() {
   };
 
   const openJobForm=(job:InterviewTemplate|null=null,relaunch=false)=>{
+    setImageChanges({});
     setEditingJob(job?{...job, ...(relaunch?{closed:false,historyHidden:false,openPositions:Math.max(1,job.openPositions)}:{})}:null);
     setJobTitle(job?.roleTitle||'');setJobDept(job?.department||'');setJobEmploymentType(job?.employmentType||'');
     setJobWorkMode(job?.workMode||'');setJobLocation(job?.location||'');setJobExperience(job?.experienceRequired||job?.seniority||'');
@@ -337,7 +341,26 @@ export function CompanyDashboardPage() {
       questions: parsedQuestions,
     };
     setJobBusy(true);
-    try{await savePosting(newTpl);}catch(err){setJobError(err instanceof Error?err.message:'Unable to save job.');return;}finally{setJobBusy(false);}
+    let persisted:InterviewTemplate|undefined;
+    let remaining={...imageChanges};
+    try{
+      persisted=await savePosting(newTpl);
+      setEditingJob(persisted);
+      if(Object.keys(remaining).length){
+        if(!token||import.meta.env.VITE_APPROVED_PREVIEW==='true')throw new Error('Image uploads require the connected backend.');
+        for(const [slot,file] of Object.entries(remaining)){
+          const result=file?await uploadJobImage(token,persisted.id,Number(slot),file):await deleteJobImage(token,persisted.id,Number(slot));
+          persisted={...persisted,images:result.images};setEditingJob(persisted);
+          delete remaining[Number(slot)];setImageChanges({...remaining});
+        }
+        await refreshFromBackend();
+      }
+    }catch(err){
+      if(persisted){setEditingJob(persisted);setImageChanges(remaining);setJobModalStep(2);await refreshFromBackend();}
+      setJobError((persisted?'Job saved. Some images were not saved. Retry the remaining changes. ':'')+(err instanceof Error?err.message:'Unable to save job.'));
+      return;
+    }finally{setJobBusy(false);}
+    setImageChanges({});
     setJobListView(jobPostingState(newTpl)==='active'?'active':jobPostingState(newTpl)==='scheduled'?'scheduled':newTpl.historyHidden?'hidden':'history');
     setJobTitle('');
     setJobDept('');
@@ -589,7 +612,8 @@ export function CompanyDashboardPage() {
                     className="workspace-requisition-row workspace-record-row"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div>
+                      {(()=>{const image=templates.find(t=>t.id===req.templateId)?.images?.[0];return image?<JobImageThumb token={token||''} jobId={req.templateId} image={image} className="job-list-thumbnail"/>:null;})()}
+                      <div className="flex-1 min-w-0">
                         <h3 className="font-display text-lg font-bold text-[#281a1c]">
                           {req.roleTitle}
                         </h3>
@@ -831,7 +855,7 @@ export function CompanyDashboardPage() {
         >
           <div
             className="fixed inset-0 bg-[#281a1c]/40 backdrop-blur-xs"
-            onClick={() => setShowNewJobForm(false)}
+            onClick={() => {if(!jobBusy)setShowNewJobForm(false);}}
           />
           <div className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-[#e8dcd7] bg-white shadow-2xl">
             {/* Clean Modal Header */}
@@ -849,7 +873,7 @@ export function CompanyDashboardPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setShowNewJobForm(false)}
+                onClick={() => {if(!jobBusy)setShowNewJobForm(false);}}
                 aria-label="Close modal"
                 className="rounded-lg p-1.5 text-[#705b5d] hover:bg-[#f8f2f0] hover:text-[#281a1c] cursor-pointer"
               >
@@ -1094,6 +1118,7 @@ export function CompanyDashboardPage() {
                       {jobEmploymentType==='Internship'&&<><label>Internship start date<input type="date" value={internshipStart} onChange={e=>setInternshipStart(e.target.value)}/></label><label>Duration (weeks)<input type="number" min={1} max={260} value={internshipWeeks} onChange={e=>setInternshipWeeks(e.target.value)}/></label></>}
                     </div>
                     <p className="text-xs">Posting dates use UTC. Applications are accepted through the end of the closing date.</p>
+                    <JobImageEditor jobId={editingJob?.id} images={editingJob?.images||[]} token={token||''} changes={imageChanges} onChange={setImageChanges} disabled={jobBusy}/>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
                         <label
@@ -1362,7 +1387,7 @@ export function CompanyDashboardPage() {
                 <div className="flex items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setShowNewJobForm(false)}
+                    onClick={() => {if(!jobBusy)setShowNewJobForm(false);}}
                     className="rounded-lg border border-[#e5d9d4] bg-white px-3.5 py-2 text-xs font-semibold text-[#514042] hover:bg-[#fcf9f7] cursor-pointer"
                   >
                     Cancel

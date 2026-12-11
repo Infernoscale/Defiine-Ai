@@ -8,6 +8,7 @@ import type {
   InterviewQuestion,
   InterviewSession,
   InterviewTemplate,
+  JobImage,
   RequisitionSummary,
   ResponseMode,
   TranscriptTurn,
@@ -452,3 +453,7 @@ export type InterviewControlStatus={id:string;status:'in_progress'|'paused'|'ter
 export const fetchInterviewControlStatus=(token:string,id:string,signal:AbortSignal)=>requestJSON<{interview:InterviewSession}>('/api/interviews/'+encodeURIComponent(id),{token,signal});
 export const fetchRecruiterSessionControl=(token:string,id:string,signal:AbortSignal)=>requestJSON<{session:InterviewControlStatus|null}>('/api/recruiter/candidates/'+encodeURIComponent(id)+'/session',{token,signal});
 export const controlRecruiterSession=(token:string,id:string,sessionId:string,action:'pause'|'resume'|'terminate')=>requestJSON<{session:InterviewControlStatus}>('/api/recruiter/candidates/'+encodeURIComponent(id)+'/session',{token,method:'PUT',body:JSON.stringify({sessionId,action})});
+
+export const uploadJobImage=(token:string,id:string,slot:number,file:File)=>{const body=new FormData();body.append('file',file);return requestJSON<{images:JobImage[]}>('/api/recruiter/jobs/'+encodeURIComponent(id)+'/images/'+slot,{method:'PUT',token,body,timeoutMs:30000});};
+export const deleteJobImage=(token:string,id:string,slot:number)=>requestJSON<{images:JobImage[]}>('/api/recruiter/jobs/'+encodeURIComponent(id)+'/images/'+slot,{method:'DELETE',token});
+export async function fetchJobImage(token:string,id:string,slot:number,signal:AbortSignal):Promise<Blob>{if(VISUAL_PREVIEW)throw new ApiError(503,'preview_only','Preview images are not uploaded.');const res=await fetch(API_BASE+'/api/jobs/'+encodeURIComponent(id)+'/images/'+slot,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});if(!res.ok)throw new ApiError(res.status,'image_unavailable','Job image unavailable.');const blob=await res.blob();if(!['image/png','image/jpeg','image/webp'].includes(blob.type))throw new ApiError(415,'file_type','Unexpected image format.');return blob;}
