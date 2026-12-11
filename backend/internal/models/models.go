@@ -29,7 +29,21 @@ type InterviewSchedule struct {
  DurationMinutes int `json:"durationMinutes"`
 }
 
+type InterviewRoundResult struct {
+ Round int `json:"round"`
+ Schedule *InterviewSchedule `json:"schedule,omitempty"`
+ CompletedAt string `json:"completedAt"`
+ OverallScore int `json:"overallScore"`
+ Scores CompetencyScores `json:"scores"`
+ Summary string `json:"summary,omitempty"`
+ Strengths []string `json:"strengths,omitempty"`
+ Improvements []string `json:"improvements,omitempty"`
+ IntegrityNote string `json:"integrityNote,omitempty"`
+ Transcript []TranscriptTurn `json:"transcript,omitempty"`
+}
+
 type ApplicationEvent struct {
+ Round int `json:"round,omitempty"`
  Kind string `json:"kind"`
  At string `json:"at"`
  Status string `json:"status,omitempty"`
@@ -37,6 +51,8 @@ type ApplicationEvent struct {
 }
 
 type CandidateRecord struct {
+ InterviewRound int `json:"interviewRound,omitempty"`
+ PreviousRounds []InterviewRoundResult `json:"previousRounds,omitempty"`
  Events []ApplicationEvent `json:"events,omitempty"`
  ApplicantID string `json:"applicantId,omitempty"`
  HiringOwnerID string `json:"hiringOwnerId,omitempty"`
@@ -200,6 +216,8 @@ type ActiveFollowUp struct {
 
 // InterviewSession represents a persisted candidate AI interview session.
 type InterviewSession struct {
+ Round int `json:"round,omitempty"`
+ ApplicationID string `json:"applicationId,omitempty"`
  ReadyToComplete bool `json:"readyToComplete,omitempty"`
 	ID                   string           `json:"id"`
 	UserID               string           `json:"userId,omitempty"`

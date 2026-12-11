@@ -51,15 +51,31 @@ func (s *Store) MyApplications(email string, applicantID ...string) []models.Can
 }
 
 // ScheduleInterview records an in-app invitation on the application.
-func (s *Store) ScheduleInterview(id string, schedule models.InterviewSchedule, owner ...string) (models.CandidateRecord, error) {
+func interviewRound(n int)int{if n<1{return 1};return n}
+
+func (s *Store) ScheduleInterview(id string,schedule models.InterviewSchedule,owner ...string)(models.CandidateRecord,error){
+ return s.scheduleRound(id,schedule,false,owner...)
+}
+func (s *Store) ScheduleNextInterview(id string,schedule models.InterviewSchedule,owner ...string)(models.CandidateRecord,error){
+ return s.scheduleRound(id,schedule,true,owner...)
+}
+func (s *Store) scheduleRound(id string, schedule models.InterviewSchedule,next bool, owner ...string) (models.CandidateRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, c := range s.candidates {
-		if c.ID == id && c.Status != "Rejected" && c.Status != "Hired" && c.InterviewedAt == "" && (len(owner)==0 || c.HiringOwnerID==owner[0]) {
+		if c.ID == id && c.Status != "Rejected" && c.Status != "Hired" && ((next && c.InterviewedAt!="")||(!next&&c.InterviewedAt=="")) && (len(owner)==0 || c.HiringOwnerID==owner[0]) {
 			updated := c
 			kind:="scheduled"
-			if c.InterviewSchedule!=nil {kind="rescheduled"}
-			updated.Events=appendApplicationEvent(c,models.ApplicationEvent{Kind:kind,At:time.Now().UTC().Format(time.RFC3339),StartsAt:schedule.StartsAt})
+			updated.InterviewRound=interviewRound(c.InterviewRound)
+			if next {
+				updated.PreviousRounds=append(append([]models.InterviewRoundResult{},c.PreviousRounds...),models.InterviewRoundResult{
+				 Round:updated.InterviewRound,Schedule:c.InterviewSchedule,CompletedAt:c.InterviewedAt,OverallScore:c.OverallScore,Scores:c.Scores,Summary:c.Summary,Strengths:c.Strengths,Improvements:c.Improvements,IntegrityNote:c.IntegrityNote,Transcript:c.Transcript,
+				})
+				updated.InterviewRound++
+				updated.InterviewedAt="";updated.OverallScore=0;updated.Scores=models.CompetencyScores{};updated.Transcript=[]models.TranscriptTurn{}
+				updated.Strengths=nil;updated.Improvements=nil;updated.IntegrityNote="";updated.Summary="Next interview round scheduled.";updated.IsNewSubmission=false
+			}else if c.InterviewSchedule!=nil {kind="rescheduled"}
+			updated.Events=appendApplicationEvent(c,models.ApplicationEvent{Kind:kind,At:time.Now().UTC().Format(time.RFC3339),StartsAt:schedule.StartsAt,Round:updated.InterviewRound})
 			updated.InterviewSchedule = &schedule
 			s.candidates[i] = updated
 			if err := s.persistLocked(); err != nil {
@@ -100,4 +116,12 @@ func appendApplicationEvent(c models.CandidateRecord,event models.ApplicationEve
  if len(events)==0&&c.AppliedAt!=""{events=append(events,models.ApplicationEvent{Kind:"applied",At:c.AppliedAt})}
  if len(events)==0||events[len(events)-1]!=event{events=append(events,event)}
  return events
+}
+
+// Caller holds the store mutex. Final decisions revoke unfinished session access.
+func(s *Store) interviewRoundAllowedLocked(session models.InterviewSession)bool{
+ for _,a:=range s.candidates{
+  if a.ID==session.ApplicationID&&a.ApplicantID==session.UserID&&a.RoleID==session.RoleID&&interviewRound(a.InterviewRound)==interviewRound(session.Round)&&a.InterviewSchedule!=nil&&a.InterviewedAt==""&&a.Status!="Rejected"&&a.Status!="Hired"{return true}
+ }
+ return false
 }

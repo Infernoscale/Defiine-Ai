@@ -98,3 +98,29 @@ func TestManualScreeningAndHiringDecisions(t *testing.T){
  if len(records)!=1||records[0].Status!="Hired"||len(records[0].Events)!=3||records[0].InterviewedAt!=""{t.Fatalf("incorrect decision history %+v",records)}
  if _,err:=st.ScheduleInterview(app.ID,models.InterviewSchedule{StartsAt:time.Now().Add(time.Hour).Format(time.RFC3339),DurationMinutes:35},owner.ID);err==nil{t.Fatal("hired application still schedulable")}
 }
+
+func TestMultipleInterviewRoundsPreserveHistory(t *testing.T){
+ st,err:=store.New(filepath.Join(t.TempDir(),"rounds.json"),"round-secret");if err!=nil{t.Fatal(err)}
+ hr,owner,err:=st.RegisterUser("HR","round-hr@example.test","ExamplePassword!","recruiter","Company",false);if err!=nil{t.Fatal(err)}
+ token,u,err:=st.RegisterUser("Applicant","round-user@example.test","ExamplePassword!","candidate","",false);if err!=nil{t.Fatal(err)}
+ job,_,err:=st.UpsertTemplate(models.InterviewTemplate{HiringOwnerID:owner.ID,RoleTitle:"Engineer",OpenPositions:1,Questions:[]models.InterviewQuestion{{Prompt:"Describe your work",Competency:"technical"}}});if err!=nil{t.Fatal(err)}
+ app,_,err:=st.ApplyForJob(u,job.ID);if err!=nil{t.Fatal(err)}
+ schedule:=models.InterviewSchedule{StartsAt:time.Now().Add(time.Hour).UTC().Format(time.RFC3339),DurationMinutes:35}
+ if _,err=st.ScheduleInterview(app.ID,schedule,owner.ID);err!=nil{t.Fatal(err)}
+ first,_,err:=st.CreateInterview(u.ID,u.Name,u.Email,job.ID,true);if err!=nil{t.Fatal(err)}
+ if _,err=st.RespondInterview(first.ID,"I built and tested an API.","tts",20);err!=nil{t.Fatal(err)}
+ _,completed,_,_,err:=st.CompleteInterview(first.ID,"private integrity note",nil,true);if err!=nil{t.Fatal(err)}
+ h:=NewServer(st,Config{StrictAuth:true}).Handler()
+ route:="/api/recruiter/candidates/"+app.ID+"/schedule"
+ request:=map[string]any{"startsAt":schedule.StartsAt,"durationMinutes":35,"nextRound":true}
+ if r:=doJSON(t,h,http.MethodPut,route,hr,request);r.Code!=200{t.Fatalf("next round %d %s",r.Code,r.Body.String())}
+ if r:=doJSON(t,h,http.MethodPut,route,hr,request);r.Code!=404{t.Fatalf("duplicate next round %d",r.Code)}
+ next,_,err:=st.CreateInterview(u.ID,u.Name,u.Email,job.ID,true);if err!=nil||next.Round!=2||next.ID==first.ID||len(next.Turns)!=0{t.Fatalf("new round %+v %v",next,err)}
+ _,_,_,_,err=st.CompleteInterview(first.ID,"",nil,true);if err!=nil{t.Fatal(err)}
+ records:=st.MyApplications(u.Email,u.ID)
+ if len(records)!=1||records[0].InterviewedAt!=""||len(records[0].PreviousRounds)!=1||records[0].PreviousRounds[0].OverallScore!=completed.OverallScore||len(records[0].PreviousRounds[0].Transcript)!=1{t.Fatalf("history not retained %+v",records)}
+ r:=doJSON(t,h,http.MethodGet,"/api/candidate/applications",token,nil)
+ if r.Code!=200||strings.Contains(r.Body.String(),"private integrity note")||strings.Contains(r.Body.String(),"I built and tested an API.")||!strings.Contains(r.Body.String(),"\"previousRounds\""){t.Fatalf("unsafe candidate history %d %s",r.Code,r.Body.String())}
+ if _,err=st.RespondInterview(next.ID,"Round two response.","tts",20);err!=nil{t.Fatal(err)}
+ _,final,_,_,err:=st.CompleteInterview(next.ID,"",nil,true);if err!=nil||final.ID!=app.ID||len(final.PreviousRounds)!=1||final.InterviewRound!=2{t.Fatalf("second round failed %+v %v",final,err)}
+}

@@ -660,20 +660,23 @@ func (s *Store) CreateInterview(userID, candidateName, candidateEmail, roleID st
 	if tpl == nil || len(tpl.Questions)==0 {
 		return models.InterviewSession{}, models.InterviewTemplate{}, ErrNotFound
 	}
+	var applicationID string
+	round:=0
 	if len(requireInvitation)>0 && requireInvitation[0] {
 		allowed:=false
 		for _,application:=range s.candidates {
-			if application.ApplicantID==userID && application.RoleID==roleID && application.HiringOwnerID==tpl.HiringOwnerID && application.InterviewSchedule!=nil && application.Status!="Rejected" && application.Status!="Hired" && application.InterviewedAt=="" {allowed=true;break}
+			if application.ApplicantID==userID && application.RoleID==roleID && application.HiringOwnerID==tpl.HiringOwnerID && application.InterviewSchedule!=nil && application.Status!="Rejected" && application.Status!="Hired" && application.InterviewedAt=="" {allowed=true;applicationID=application.ID;round=interviewRound(application.InterviewRound);break}
 		}
 		if !allowed{return models.InterviewSession{},models.InterviewTemplate{},ErrInterviewNotInvited}
 		for _,existing:=range s.interviews {
-			if existing.UserID==userID && existing.RoleID==roleID && existing.Status=="in_progress" {return existing,*tpl,nil}
+			if existing.UserID==userID && existing.RoleID==roleID && existing.Status=="in_progress" && interviewRound(existing.Round)==round && (existing.ApplicationID==""||existing.ApplicationID==applicationID) {return existing,*tpl,nil}
 		}
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	sess := models.InterviewSession{
 		ID:                   auth.GenerateRandomID("int"),
+		Round:round,ApplicationID:applicationID,
 		UserID:               userID,
 		CandidateName:        strings.TrimSpace(candidateName),
 		CandidateEmail:       strings.TrimSpace(candidateEmail),
@@ -744,6 +747,7 @@ func (s *Store) RespondInterview(id, answer, responseMode string, durationSecond
 	if sess.Status == "completed" || sess.ReadyToComplete {
 		return RespondResult{}, ErrSessionCompleted
 	}
+	if sess.ApplicationID!=""&&!s.interviewRoundAllowedLocked(sess){return RespondResult{},ErrInterviewNotInvited}
 	prior:=sess
 	sess.Turns=append([]models.TranscriptTurn(nil),sess.Turns...)
 
@@ -871,6 +875,7 @@ func (s *Store) CompleteInterview(id, integrityNote string, fallbackTurns []mode
 		}
 	}
 
+	if sess.ApplicationID!=""&&!s.interviewRoundAllowedLocked(sess){return models.InterviewSession{},models.CandidateRecord{},models.FinalInterviewEvaluation{},false,ErrInterviewNotInvited}
 	if len(requireReady)>0&&requireReady[0]&&!sess.ReadyToComplete{return models.InterviewSession{},models.CandidateRecord{},models.FinalInterviewEvaluation{},false,ErrInterviewNotReady}
 	if len(sess.Turns) == 0 && len(fallbackTurns) > 0 {
 		sess.Turns = append(sess.Turns, fallbackTurns...)
@@ -910,7 +915,7 @@ func (s *Store) CompleteInterview(id, integrityNote string, fallbackTurns []mode
  existingIndex := -1
  for i, application := range s.candidates {
   if application.RoleID == cand.RoleID && ((sess.UserID!=""&&application.ApplicantID==sess.UserID)||(sess.UserID==""&&strings.EqualFold(application.Email,cand.Email))) {
-   existingIndex=i; cand.Events=appendApplicationEvent(application,models.ApplicationEvent{Kind:"completed",At:now}); cand.ApplicantID=application.ApplicantID; cand.HiringOwnerID=application.HiringOwnerID; cand.ID=application.ID; cand.AppliedAt=application.AppliedAt; cand.InterviewSchedule=application.InterviewSchedule; if application.Status!="New" && application.Status!="Screening passed" {cand.Status=application.Status}; if application.RecruiterNotes!="" {cand.RecruiterNotes=application.RecruiterNotes}; break
+   existingIndex=i; cand.InterviewRound=interviewRound(application.InterviewRound);cand.PreviousRounds=application.PreviousRounds; cand.Events=appendApplicationEvent(application,models.ApplicationEvent{Kind:"completed",At:now,Round:cand.InterviewRound}); cand.ApplicantID=application.ApplicantID; cand.HiringOwnerID=application.HiringOwnerID; cand.ID=application.ID; cand.AppliedAt=application.AppliedAt; cand.InterviewSchedule=application.InterviewSchedule; if application.Status!="New" && application.Status!="Screening passed" {cand.Status=application.Status}; if application.RecruiterNotes!="" {cand.RecruiterNotes=application.RecruiterNotes}; break
   }
  }
 	if existingIndex<0 {cand.Events=[]models.ApplicationEvent{{Kind:"completed",At:now}}}

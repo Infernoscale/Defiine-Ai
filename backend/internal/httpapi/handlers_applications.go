@@ -12,6 +12,8 @@ import (
 // The candidate view never returns recruiter notes, internal rubric evidence,
 // or any other candidate's data.
 func applicantRecord(c models.CandidateRecord) models.CandidateRecord {
+ rounds:=append([]models.InterviewRoundResult(nil),c.PreviousRounds...)
+ for i:=range rounds{rounds[i].Scores=models.CompetencyScores{};rounds[i].Summary="Interview completed.";rounds[i].Strengths=nil;rounds[i].Improvements=nil;rounds[i].IntegrityNote="";rounds[i].Transcript=nil};c.PreviousRounds=rounds
  c.RecruiterNotes=""; c.IntegrityNote=""; c.Strengths=nil; c.Improvements=nil; c.Transcript=[]models.TranscriptTurn{}; c.Scores=models.CompetencyScores{}
  if c.InterviewedAt != "" { c.Summary="Interview completed. Check the current application status for updates." } else { c.Summary="Application received. Interview pending." }
  return c
@@ -28,6 +30,7 @@ func (s *Server) handleApplyForJob(w http.ResponseWriter,r *http.Request){
 
 func (s *Server) handleScheduleInterview(w http.ResponseWriter,r *http.Request){
  user,_,ok:=s.requireAuth(w,r);if !ok{return};if user.Role!="recruiter"{writeError(w,http.StatusForbidden,"forbidden","Recruiter role is required.");return}
- var req models.InterviewSchedule;if decodeJSON(r,&req)!=nil{writeError(w,http.StatusBadRequest,"invalid_schedule","Invalid schedule.");return};starts,err:=time.Parse(time.RFC3339,req.StartsAt);if err!=nil||!starts.After(time.Now())||(req.DurationMinutes!=20&&req.DurationMinutes!=35&&req.DurationMinutes!=45&&req.DurationMinutes!=60){writeError(w,http.StatusBadRequest,"invalid_schedule","Choose a future date and an allowed duration.");return};req.StartsAt=starts.UTC().Format(time.RFC3339)
- record,err:=s.store.ScheduleInterview(r.PathValue("id"),req,user.ID);if errors.Is(err,store.ErrNotFound){writeError(w,http.StatusNotFound,"application_not_available","Application is not available for scheduling.");return};if err!=nil{writeError(w,http.StatusInternalServerError,"schedule_failed","Could not save interview schedule.");return};writeJSON(w,http.StatusOK,map[string]any{"candidate":record})
+ var req struct{models.InterviewSchedule;NextRound bool `json:"nextRound"`};if decodeJSON(r,&req)!=nil{writeError(w,http.StatusBadRequest,"invalid_schedule","Invalid schedule.");return};starts,err:=time.Parse(time.RFC3339,req.StartsAt);if err!=nil||!starts.After(time.Now())||(req.DurationMinutes!=20&&req.DurationMinutes!=35&&req.DurationMinutes!=45&&req.DurationMinutes!=60){writeError(w,http.StatusBadRequest,"invalid_schedule","Choose a future date and an allowed duration.");return};req.StartsAt=starts.UTC().Format(time.RFC3339)
+ var record models.CandidateRecord
+ if req.NextRound{record,err=s.store.ScheduleNextInterview(r.PathValue("id"),req.InterviewSchedule,user.ID)}else{record,err=s.store.ScheduleInterview(r.PathValue("id"),req.InterviewSchedule,user.ID)};if errors.Is(err,store.ErrNotFound){writeError(w,http.StatusNotFound,"application_not_available","Application is not available for scheduling.");return};if err!=nil{writeError(w,http.StatusInternalServerError,"schedule_failed","Could not save interview schedule.");return};writeJSON(w,http.StatusOK,map[string]any{"candidate":record})
 }
