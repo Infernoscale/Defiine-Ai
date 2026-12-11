@@ -33,6 +33,7 @@ import { SelectDropdown } from '../components/ui/SelectDropdown';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import type { CandidateStatus, InterviewTemplate } from '../types/domain';
+import { jobPostingState } from '../utils/jobPosting';
 
 type SidebarTab =
   | 'dashboard'
@@ -112,7 +113,7 @@ export function CompanyDashboardPage() {
     candidates,
     requisitions,
     voiceSettings,
-    saveTemplate,
+    savePosting,
     scheduleInterview,
     updateCandidateStatus, updateCandidateNotes,
     updateVoiceSettings,
@@ -167,6 +168,14 @@ export function CompanyDashboardPage() {
   const [jobResponsibilities, setJobResponsibilities] = useState('');
   const [jobRequirements, setJobRequirements] = useState('');
   const [jobDeadline, setJobDeadline] = useState('');
+  const [jobStart,setJobStart]=useState('');
+  const [internshipStart,setInternshipStart]=useState('');
+  const [internshipWeeks,setInternshipWeeks]=useState('');
+  const [jobLink,setJobLink]=useState('');
+  const [editingJob,setEditingJob]=useState<InterviewTemplate|null>(null);
+  const [jobListView,setJobListView]=useState<'active'|'scheduled'|'history'|'hidden'>('active');
+  const [jobBusy,setJobBusy]=useState(false);
+  const [jobError,setJobError]=useState('');
   const [customQuestionInput, setCustomQuestionInput] = useState('');
   const [customQuestions, setCustomQuestions] = useState<string[]>([]);
   const [jobModalStep, setJobModalStep] = useState<1 | 2 | 3>(1);
@@ -254,24 +263,48 @@ export function CompanyDashboardPage() {
     setCustomQuestionInput('');
   };
 
-  const handleCreateJob = (e: React.FormEvent) => {
+  const openJobForm=(job:InterviewTemplate|null=null,relaunch=false)=>{
+    setEditingJob(job?{...job, ...(relaunch?{closed:false,historyHidden:false,openPositions:Math.max(1,job.openPositions)}:{})}:null);
+    setJobTitle(job?.roleTitle||'');setJobDept(job?.department||'');setJobEmploymentType(job?.employmentType||'');
+    setJobWorkMode(job?.workMode||'');setJobLocation(job?.location||'');setJobExperience(job?.experienceRequired||job?.seniority||'');
+    setJobSalaryCurrency(job?.salaryCurrency||'USD');setJobSalaryMin(job?.salaryMin?String(job.salaryMin):'');setJobSalaryMax(job?.salaryMax?String(job.salaryMax):'');
+    setRequiredSkills(job?.requiredSkills||[]);setPreferredSkills(job?.preferredSkills||[]);
+    setRequiredSkillInput('');setPreferredSkillInput('');setCustomQuestionInput('');
+    setJobEducation(job?.education||'');setJobDescription(job?.description||'');
+    setJobResponsibilities(job?.responsibilities?.join('\n')||'');setJobRequirements(job?.requirements?.join('\n')||'');
+    setJobDeadline(relaunch?'':job?.applicationDeadline||'');setJobStart(relaunch?'':job?.postingStartDate||'');
+    setInternshipStart(relaunch?'':job?.internshipStartDate||'');setInternshipWeeks(job?.internshipDurationWeeks?String(job.internshipDurationWeeks):'');
+    setJobLink(job?.jobLink||'');setCustomQuestions(job?.questions.map(q=>q.prompt)||[]);setJobError('');setJobModalStep(1);setShowNewJobForm(true);
+  };
+  const changePosting=async(job:InterviewTemplate,patch:Partial<InterviewTemplate>)=>{
+    if(jobBusy)return;setJobBusy(true);setJobError('');
+    try{await savePosting({...job,...patch});setJobSavedBanner('Posting updated. Existing applications retained.');}
+    catch(err){setJobError(err instanceof Error?err.message:'Unable to update posting.');}
+    finally{setJobBusy(false);}
+  };
+  const handleCreateJob = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanTitle = jobTitle.trim();
-    if (!cleanTitle) return;
-    const baseTemplate = templates[0];
+    if(jobBusy)return;
+    setJobError('');
+    if (!cleanTitle) {setJobError('Enter a job title.');setJobModalStep(1);return;}
+    if(jobStart&&jobDeadline&&jobStart>jobDeadline){setJobError('Closing date must be on or after the posting start date.');setJobModalStep(1);return;}
+    const baseTemplate = editingJob;
     const parsedQuestions =
       customQuestions.length > 0
-        ? customQuestions.map((prompt, idx) => ({
+        ? customQuestions.map((prompt, idx) => editingJob?.questions[idx]?.prompt===prompt?editingJob.questions[idx]:({
             id: `q-${Date.now().toString(36)}-${idx}`,
             prompt,
             competency: 'roleAlignment' as const,
             expectedSignals: requiredSkills.slice(0, 3),
             timeLimitSec: 120,
           }))
-        : baseTemplate?.questions ?? [];
+        : [];
+    if(!parsedQuestions.length){setJobError('Add at least one interview question.');setJobModalStep(3);return;}
 
     const newTpl: InterviewTemplate = {
-      id: `role-${Date.now().toString(36)}`,
+      ...editingJob,
+      id: editingJob?.id||`role-${crypto.randomUUID()}`,
       roleTitle: cleanTitle,
       department: jobDept.trim() || 'General',
       seniority: jobExperience.trim() || 'Mid-Senior',
@@ -295,11 +328,17 @@ export function CompanyDashboardPage() {
         .map((line) => line.trim())
         .filter(Boolean),
       applicationDeadline: jobDeadline || undefined,
+      postingStartDate:jobStart||undefined,
+      internshipStartDate:jobEmploymentType==='Internship'?internshipStart||undefined:undefined,
+      internshipDurationWeeks:jobEmploymentType==='Internship'&&internshipWeeks?Number(internshipWeeks):undefined,
+      jobLink:jobLink.trim()||undefined,
       followUpDepth: baseTemplate?.followUpDepth ?? 'Standard',
-      openPositions: 1,
+      openPositions: editingJob?.openPositions??1,
       questions: parsedQuestions,
     };
-    saveTemplate(newTpl);
+    setJobBusy(true);
+    try{await savePosting(newTpl);}catch(err){setJobError(err instanceof Error?err.message:'Unable to save job.');return;}finally{setJobBusy(false);}
+    setJobListView(jobPostingState(newTpl)==='active'?'active':jobPostingState(newTpl)==='scheduled'?'scheduled':newTpl.historyHidden?'hidden':'history');
     setJobTitle('');
     setJobDept('');
     setJobEmploymentType('');
@@ -323,7 +362,7 @@ export function CompanyDashboardPage() {
     setJobModalStep(1);
     setShowNewJobForm(false);
     setActiveTab('jobs');
-    setJobSavedBanner(`Published "${newTpl.roleTitle}" to active jobs.`);
+    setJobSavedBanner(`Saved "${newTpl.roleTitle}".`);
     setTimeout(() => setJobSavedBanner(null), 3500);
   };
 
@@ -481,7 +520,7 @@ export function CompanyDashboardPage() {
                 <GradientButton
                   variant="primary"
                   size="sm"
-                  onClick={() => setShowNewJobForm(true)}
+                  onClick={() => openJobForm()}
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Post a Job
@@ -532,15 +571,19 @@ export function CompanyDashboardPage() {
                 <GradientButton
                   variant="primary"
                   size="sm"
-                  onClick={() => setShowNewJobForm(true)}
+                  onClick={() => openJobForm()}
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Post a Job
                 </GradientButton>
               </div>
 
+              <div className="workspace-pipeline-tabs" aria-label="Job status">
+                {([['active','Active jobs'],['scheduled','Scheduled'],['history','History'],['hidden','Hidden history']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={jobListView===id} onClick={()=>setJobListView(id)}>{label}</button>)}
+              </div>
+              {!showNewJobForm&&jobError&&<p role="alert" className="profile-error">{jobError}</p>}
               <div className="workspace-role-list">
-                {filteredRequisitions.map((req) => (
+                {filteredRequisitions.filter(req=>{const job=templates.find(t=>t.id===req.templateId);if(!job)return false;const state=jobPostingState(job);return jobListView==='hidden'?job.historyHidden:!job.historyHidden&&(jobListView==='history'?state==='expired'||state==='closed':state===jobListView);}).map((req) => (
                   <div
                     key={req.templateId}
                     className="workspace-requisition-row workspace-record-row"
@@ -555,7 +598,7 @@ export function CompanyDashboardPage() {
                         </p>
                       </div>
                       <span className="text-xs font-semibold text-[#166534]">
-                        {req.openPositions} open
+                        {jobPostingState(templates.find(t=>t.id===req.templateId)!)} · {req.openPositions} positions
                       </span>
                     </div>
                     <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#eee5e2] text-xs">
@@ -578,6 +621,14 @@ export function CompanyDashboardPage() {
                         </p>
                       </div>
                     </div>
+                    {(()=>{const job=templates.find(t=>t.id===req.templateId)!;const state=jobPostingState(job);return <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                      <span className="text-xs mr-auto">{job.postingStartDate?'From '+job.postingStartDate+' · ':''}{job.applicationDeadline?'Closes '+job.applicationDeadline:'No closing date'}</span>
+                      <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(job)}>Edit</button>
+                      {(state==='active'||state==='scheduled')?<button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>void changePosting(job,{closed:true})}>Close posting</button>:<>
+                        <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(job,true)}>Relaunch</button>
+                        <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>void changePosting(job,{historyHidden:!job.historyHidden})}>{job.historyHidden?'Restore to history':'Remove from history'}</button>
+                      </>}
+                    </div>})()}
                   </div>
                 ))}
               </div>
@@ -790,7 +841,7 @@ export function CompanyDashboardPage() {
                   id="post-job-modal-title"
                   className="font-display text-lg font-bold text-[#281a1c]"
                 >
-                  Post a New Job
+                  {editingJob?'Edit job posting':'Post a New Job'}
                 </h2>
                 <p className="mt-0.5 text-xs text-[#705b5d]">
                   Add role details, required skills, and screening questions
@@ -837,7 +888,7 @@ export function CompanyDashboardPage() {
             >
               <div
                 className={`flex-1 px-6 py-5 space-y-4 ${
-                  jobModalStep === 1 ? 'overflow-visible' : 'overflow-y-auto'
+                  'overflow-y-auto'
                 }`}
               >
                 {jobModalStep === 1 && (
@@ -1037,6 +1088,12 @@ export function CompanyDashboardPage() {
 
                 {jobModalStep === 2 && (
                   <div className="space-y-4">
+                    <div className="profile-grid">
+                      <label>Posting start date<input type="date" value={jobStart} onChange={e=>setJobStart(e.target.value)}/></label>
+                      <label>Job information link<input type="url" maxLength={1000} value={jobLink} onChange={e=>setJobLink(e.target.value)} placeholder="https://…"/></label>
+                      {jobEmploymentType==='Internship'&&<><label>Internship start date<input type="date" value={internshipStart} onChange={e=>setInternshipStart(e.target.value)}/></label><label>Duration (weeks)<input type="number" min={1} max={260} value={internshipWeeks} onChange={e=>setInternshipWeeks(e.target.value)}/></label></>}
+                    </div>
+                    <p className="text-xs">Posting dates use UTC. Applications are accepted through the end of the closing date.</p>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
                         <label
@@ -1277,7 +1334,7 @@ export function CompanyDashboardPage() {
                         </ul>
                       ) : (
                         <p className="mt-3 text-xs text-[#705b5d]">
-                          No custom questions added yet — default role questions will be used if left blank.
+                          Add at least one role-specific interview question before publishing.
                         </p>
                       )}
                     </div>
@@ -1285,6 +1342,7 @@ export function CompanyDashboardPage() {
                 )}
               </div>
 
+              {jobError&&<p className="profile-error px-6" role="alert">{jobError}</p>}
               {/* Footer */}
               <div className="flex items-center justify-between gap-3 border-t border-[#eee5e2] px-6 py-4">
                 <div>
@@ -1321,8 +1379,8 @@ export function CompanyDashboardPage() {
                       Continue
                     </GradientButton>
                   ) : (
-                    <GradientButton type="submit" variant="primary" size="sm">
-                      Publish Job
+                    <GradientButton type="submit" variant="primary" size="sm" disabled={jobBusy}>
+                      {jobBusy?'Saving…':editingJob?'Save changes':'Publish Job'}
                     </GradientButton>
                   )}
                 </div>

@@ -31,6 +31,7 @@ import { DefineLogo, GradientButton, StatusPill } from '../components/layout/Bra
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import type { InterviewTemplate, TranscriptTurn } from '../types/domain';
+import {jobPostingState,safeJobLink} from '../utils/jobPosting';
 
 type CandidateTab =
   | 'dashboard'
@@ -120,9 +121,9 @@ export function CandidateDashboardPage() {
   const query = searchQuery.trim().toLowerCase();
 
   const filteredJobs = useMemo(() => {
-    if (!query) return templates.filter(job=>job.openPositions>0);
+    if (!query) return templates.filter(job=>jobPostingState(job)==='active');
     return templates.filter((job) => {
-      if(job.openPositions<=0)return false;
+      if(jobPostingState(job)!=='active')return false;
       const skills = [
         ...(job.requiredSkills ?? []),
         ...(job.preferredSkills ?? []),
@@ -170,6 +171,7 @@ export function CandidateDashboardPage() {
 
   const handleApplyJob = async (job: InterviewTemplate) => {
     if (hasApplied(job.id) || !user) { setSelectedJob(null); return; }
+    if(jobPostingState(job)!=='active'){setApplyToast('This posting is not accepting applications.');return;}
     try { await applyForJob(job, user); } catch (error) { setApplyToast(error instanceof Error ? error.message : "Could not submit the application."); return; }
     if (!appliedRoleIds.includes(job.id)) {
       setAppliedRoleIds((prev) => [...prev, job.id]);
@@ -505,9 +507,10 @@ export function CandidateDashboardPage() {
                   type="button"
                   variant={hasApplied(selectedJob.id) ? 'secondary' : 'primary'}
                   size="sm"
+                  disabled={hasApplied(selectedJob.id)||jobPostingState(selectedJob)!=='active'}
                   onClick={() => handleApplyJob(selectedJob)}
                 >
-                  {hasApplied(selectedJob.id) ? 'Applied ✓' : 'Apply Now'}
+                  {hasApplied(selectedJob.id) ? 'Applied ✓' : jobPostingState(selectedJob)==='active'?'Apply Now':'Applications closed'}
                 </GradientButton>
               </div>
 
@@ -605,6 +608,8 @@ export function CandidateDashboardPage() {
                     </div>
                   </div>
 
+                  {safeJobLink(selectedJob.jobLink)&&<a className="profile-outline-button" href={safeJobLink(selectedJob.jobLink)} target="_blank" rel="noopener noreferrer">Job information</a>}
+                  {selectedJob.internshipStartDate&&<p>Internship starts: {selectedJob.internshipStartDate}{selectedJob.internshipDurationWeeks?' · '+selectedJob.internshipDurationWeeks+' weeks':''}</p>}
                   {/* Education */}
                   {selectedJob.education && (
                     <div className="space-y-1">
@@ -687,11 +692,12 @@ export function CandidateDashboardPage() {
                       }
                       size="sm"
                       className="w-full"
-                      onClick={() => handleApplyJob(selectedJob)}
+                      disabled={hasApplied(selectedJob.id)||jobPostingState(selectedJob)!=='active'}
+                  onClick={() => handleApplyJob(selectedJob)}
                     >
                       {hasApplied(selectedJob.id)
                         ? 'Applied ✓'
-                        : 'Apply Now'}
+                        : jobPostingState(selectedJob)==='active'?'Apply Now':'Applications closed'}
                     </GradientButton>
                   </div>
                 </div>

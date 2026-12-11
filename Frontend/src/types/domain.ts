@@ -82,6 +82,12 @@ export interface InterviewTemplate {
   responsibilities?: string[];
   requirements?: string[];
   applicationDeadline?: string;
+  postingStartDate?: string;
+  internshipStartDate?: string;
+  internshipDurationWeeks?: number;
+  closed?: boolean;
+  historyHidden?: boolean;
+  jobLink?: string;
   followUpDepth: FollowUpDepth;
   openPositions: number;
   questions: InterviewQuestion[];

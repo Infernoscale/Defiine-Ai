@@ -84,6 +84,7 @@ interface PlatformContextValue {
   updateCandidateStatus: (candidateId: string, status: CandidateStatus) => void;
   updateCandidateNotes: (candidateId: string, recruiterNotes: string) => Promise<void>;
   saveTemplate: (template: InterviewTemplate) => boolean;
+  savePosting: (template:InterviewTemplate)=>Promise<InterviewTemplate>;
   deleteTemplate: (templateId: string) => boolean;
   updateTemplatePositions: (templateId: string, openPositions: number) => void;
   updateVoiceSettings: (patch: Partial<VoiceSettings>) => void;
@@ -449,6 +450,18 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     [authToken]
   );
 
+  // Live posting operations are server-confirmed; preview edits remain isolated.
+  const savePosting=useCallback(async (template:InterviewTemplate)=>{
+    if(!template.roleTitle.trim()||!template.questions.length)throw new Error('Enter a job title and at least one interview question.');
+    if(!authToken||authRole!=='recruiter')throw new Error('Recruiter account required.');
+    const account=liveAccount.current;
+    const saved=isPreview()?template:(await upsertTemplateRemote(template,authToken)).template;
+    if(liveAccount.current!==account)throw new Error('Your account changed. Sign in again.');
+    templatesRef.current=[saved,...templatesRef.current.filter(t=>t.id!==saved.id)];
+    setState(prev=>({...prev,templates:prev.templates.some(t=>t.id===saved.id)?prev.templates.map(t=>t.id===saved.id?saved:t):[saved,...prev.templates],candidates:prev.candidates.map(a=>a.roleId===saved.id?{...a,roleTitle:saved.roleTitle}:a)}));
+    return saved;
+  },[authToken,authRole]);
+
   const deleteTemplate = useCallback(
     (templateId: string): boolean => {
       const current = templatesRef.current;
@@ -580,6 +593,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       updateCandidateStatus,
       updateCandidateNotes,
       saveTemplate,
+      savePosting,
       deleteTemplate,
       updateTemplatePositions,
       updateVoiceSettings,
@@ -599,6 +613,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       updateCandidateStatus,
       updateCandidateNotes,
       saveTemplate,
+      savePosting,
       deleteTemplate,
       updateTemplatePositions,
       updateVoiceSettings,
