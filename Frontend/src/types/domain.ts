@@ -34,9 +34,10 @@ export interface InterviewSchedule { startsAt: string; durationMinutes: number }
 
 export interface InterviewRoundResult {round:number;schedule?:InterviewSchedule;completedAt:string;overallScore:number;scores:CompetencyScores;summary?:string;strengths?:string[];improvements?:string[];integrityNote?:string;transcript?:TranscriptTurn[]}
 
-export interface ApplicationEvent { round?:number; kind:'applied'|'scheduled'|'rescheduled'|'completed'|'status'; at:string; status?:CandidateStatus; startsAt?:string }
+export interface ApplicationEvent { round?:number; kind:'applied'|'scheduled'|'rescheduled'|'completed'|'status'|'terminated'; at:string; status?:CandidateStatus; startsAt?:string }
 
 export interface CandidateRecord {
+  interviewTerminatedAt?:string;
   interviewRound?:number;
   previousRounds?:InterviewRoundResult[];
   events?: ApplicationEvent[];
@@ -183,7 +184,7 @@ export interface InterviewSession {
   candidateEmail: string;
   roleId: string;
   roleTitle: string;
-  status: 'in_progress' | 'completed';
+  status: 'in_progress' | 'paused' | 'terminated' | 'completed';
   currentQuestionIndex: number;
   hasFollowedUpCurrent: boolean;
   activeFollowUp: { prompt: string; reason: string } | null;

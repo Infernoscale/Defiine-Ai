@@ -157,7 +157,7 @@ export function CandidateDashboardPage() {
   }, [templates, appliedRoleIds, myRecords]);
 
   const hasApplied = (id: string) => appliedJobs.some(job => job.id === id);
-  const upcomingJobs = appliedJobs.filter(job => { const record = myRecords.find(r => r.roleId === job.id); return !!record?.interviewSchedule && !record.interviewedAt && record.status !== 'Rejected' && record.status !== 'Hired'; });
+  const upcomingJobs = appliedJobs.filter(job => { const record = myRecords.find(r => r.roleId === job.id); return !!record?.interviewSchedule && !record.interviewedAt && !record.interviewTerminatedAt && record.status !== 'Rejected' && record.status !== 'Hired'; });
   const completedRecords = myRecords.flatMap(r=>[...(r.previousRounds||[]).map(round=>({id:r.id+':'+round.round,roleTitle:r.roleTitle,round:round.round,overallScore:round.overallScore,completedAt:round.completedAt,summary:round.summary||'Interview completed.'})),...(r.interviewedAt?[{id:r.id+':'+(r.interviewRound||1),roleTitle:r.roleTitle,round:r.interviewRound||1,overallScore:r.overallScore,completedAt:r.interviewedAt,summary:r.summary}]:[])]).sort((a,b)=>b.completedAt.localeCompare(a.completedAt));
   const kpis = useMemo(() => {
     const completed = completedRecords;
@@ -822,7 +822,7 @@ export function CandidateDashboardPage() {
                                 </div>
                               </td>
                               <td className="px-4 py-4">
-                                <StatusPill status={interviewDone ? 'Completed' : 'Pending'} />
+                                {rec?.interviewTerminatedAt?<span>Ended by recruiter</span>:<StatusPill status={interviewDone ? 'Completed' : 'Pending'} />}
                               </td>
                               <td className="px-6 py-4 text-xs text-[#514042] max-w-xs truncate">
                                 {feedback}

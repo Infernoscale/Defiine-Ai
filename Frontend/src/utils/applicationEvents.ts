@@ -15,6 +15,7 @@ export function applicationEventLabel(event:ApplicationEvent):string{
   case 'applied':return 'Application submitted';
   case 'scheduled':return event.round?'Round '+event.round+' scheduled':'Interview scheduled';
   case 'rescheduled':return event.round?'Round '+event.round+' rescheduled':'Interview rescheduled';
+  case 'terminated':return event.round?'Round '+event.round+' ended by recruiter':'Interview ended by recruiter';
   case 'completed':return event.round?'Round '+event.round+' completed':'Interview completed';
   case 'status':return event.status||'Application updated';
  }

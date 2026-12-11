@@ -1,6 +1,6 @@
 import './workspace-layout-options.css';
 import './interview-layout-options.css';
-import { startInterviewSession, submitInterviewTurn, completeInterviewSession } from '../api/client';
+import { startInterviewSession, submitInterviewTurn, completeInterviewSession, fetchInterviewControlStatus } from '../api/client';
 import { useWorkspaceAppearance } from '../components/dashboard/WorkspaceNavigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -46,7 +46,7 @@ export function InterviewRoomPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  const [stage, setStage] = useState<'setup' | 'live' | 'completed'>(activeSample?'live':'setup');
+  const [stage, setStage] = useState<'setup' | 'live' | 'completed' | 'ended'>(activeSample?'live':'setup');
   const [layout, setLayout] = useState<'side' | 'focus'>(
     () => new URLSearchParams(window.location.search).get('layout') === 'focus' ? 'focus' : 'side'
   );
@@ -77,6 +77,8 @@ export function InterviewRoomPage() {
   },[stage,startedAt]);
 
   const [sessionId,setSessionId]=useState('');
+  const [paused,setPaused]=useState(false);
+  const [controlError,setControlError]=useState('');
   const [livePrompt,setLivePrompt]=useState('');
   const [totalQuestions,setTotalQuestions]=useState(0);
   const [busy,setBusy]=useState(false);
@@ -215,6 +217,33 @@ export function InterviewRoomPage() {
     tracks?.forEach(track=>{track.enabled=current;});
     if(kind==='audio')setMicMuted(!current);else setCameraOff(!current);
   };
+  useEffect(()=>{
+    if(stage!=='live'||preview||!token||!sessionId)return;
+    const controller=new AbortController();
+    let busy=false;
+    const check=async()=>{
+      if(busy||controller.signal.aborted)return;
+      busy=true;
+      try{
+        const {interview}=await fetchInterviewControlStatus(token,sessionId,controller.signal);
+        if(controller.signal.aborted)return;
+        setControlError('');
+        setPaused(interview.status==='paused');
+        if(interview.status==='paused'||interview.status==='terminated'){
+          if('speechSynthesis' in window)window.speechSynthesis.cancel();
+          setSpeaking(false);
+        }
+        if(interview.status==='terminated'){
+          liveRef.current=false;stopMediaTracks();setStage('ended');
+          if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});
+          void refreshFromBackend();
+        }
+      }catch{if(!controller.signal.aborted)setControlError('Unable to check session status. Reconnecting…');}
+      finally{busy=false;}
+    };
+    void check();const timer=window.setInterval(()=>void check(),2500);
+    return()=>{controller.abort();window.clearInterval(timer);};
+  },[stage,preview,token,sessionId,stopMediaTracks,refreshFromBackend]);
   const stopQuestionAudio = () => {
     if (utterance.current) {
       utterance.current = null;
@@ -257,7 +286,7 @@ export function InterviewRoomPage() {
       if(!preview){
         const res=await startInterviewSession({candidateName:user.name,candidateEmail:user.email,roleId:job.id},token);
         setSessionId(res.interview.id);setLivePrompt(res.currentQuestion?.prompt||'');setTotalQuestions(res.totalQuestions);
-        setQuestionIndex(res.questionIndex);setTurns(res.interview.turns||[]);setReadyToComplete(Boolean(res.interview.readyToComplete));
+        setQuestionIndex(res.questionIndex);setTurns(res.interview.turns||[]);setReadyToComplete(Boolean(res.interview.readyToComplete));setPaused(res.interview.status==='paused');
         const start=Date.parse(res.interview.startedAt);setStartedAt(Number.isFinite(start)?start:Date.now());
       }
     }catch(e){setServerError(e instanceof Error?e.message:'Unable to start interview.');setBusy(false);if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});return;}
@@ -272,7 +301,7 @@ export function InterviewRoomPage() {
 
   const handleSubmitTurn = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!job||busy) return;
+    if (!job||busy||paused||controlError) return;
     stopQuestionAudio();
     if(!preview&&sessionId&&token){
       setBusy(true);setServerError('');
@@ -388,7 +417,7 @@ export function InterviewRoomPage() {
           </div>
         </div>
 
-        {stage==='live'?<div className="call-header-status"><span className="call-live-indicator" data-preview={activeSample}>{activeSample?'Design preview':'Interview in progress'}</span><span className="call-timer"><Clock size={15} aria-hidden="true"/>{String(Math.floor(elapsed/60)).padStart(2,'0')}:{String(elapsed%60).padStart(2,'0')}</span></div>:<>
+        {stage==='live'?<div className="call-header-status"><span className="call-live-indicator" data-preview={activeSample}>{activeSample?'Design preview':paused?'Paused by recruiter':'Interview in progress'}</span><span className="call-timer"><Clock size={15} aria-hidden="true"/>{String(Math.floor(elapsed/60)).padStart(2,'0')}:{String(elapsed%60).padStart(2,'0')}</span></div>:<>
         <div className="flex items-center gap-2.5">
           <span className="interview-device-status" data-ready={micStatus === 'granted'}
           >
@@ -418,6 +447,8 @@ export function InterviewRoomPage() {
 
       <main className={stage==='live'?'workspace-content call-main':'workspace-content flex-1 flex flex-col items-center justify-center p-4 sm:p-8 gap-4'}>
         {serverError&&<p role="alert" className="profile-error w-full max-w-3xl">{serverError}</p>}
+        {stage==='live'&&(paused||controlError)&&<div role="status" className="interview-integrity-banner"><AlertCircle size={20}/><div><strong>{paused?'Interview paused by recruiter':'Connection interrupted'}</strong><p>{paused?'Your submitted answers are saved. Wait for the recruiter to resume.':controlError}</p></div></div>}
+        {stage==='ended'&&<section className="device-check-panel"><div><h1 className="device-check-title">Interview ended by recruiter</h1><p className="device-check-description">This round is closed and cannot be rejoined. Check your application for further updates.</p></div><button type="button" className="device-check-permission" onClick={()=>navigate('/candidate?tab=applied')}>Return to applications</button></section>}
         {stage==='live'&&integrityWarning&&<div role="alert" className="interview-integrity-banner"><AlertCircle size={20}/><div><strong>Interview attention warning</strong><p>{integrityWarning} Browser-reported events: {incidentCount}.</p></div><button type="button" className="profile-outline-button" onClick={()=>{void enterFullscreen();setIntegrityWarning('');}}>Return to interview</button></div>}
         {stage === 'live' && <div className="interview-layout-toolbar">
           <div className="workspace-layout-choice" role="group" aria-label="Interview room layout">
@@ -524,7 +555,7 @@ export function InterviewRoomPage() {
                 <div className="call-control-group">
                   <button type="button" aria-label={micMuted?'Unmute microphone':'Mute microphone'} aria-pressed={micMuted} onClick={()=>void toggleDevice('audio')} data-off={micMuted}><span>{micMuted?<MicOff size={21}/>:<Mic size={21}/>}</span><small>{micMuted?'Unmute':'Mute'}</small></button>
                   <button type="button" aria-label={cameraOff?'Turn camera on':'Turn camera off'} aria-pressed={cameraOff} onClick={()=>void toggleDevice('video')} data-off={cameraOff}><span>{cameraOff?<VideoOff size={21}/>:<Video size={21}/>}</span><small>{cameraOff?'Camera on':'Camera off'}</small></button>
-                  <button type="button" aria-label="Listen to question" onClick={speakQuestion} disabled={readyToComplete||!('speechSynthesis' in window)}><span><Volume2 size={21}/></span><small>Listen</small></button>
+                  <button type="button" aria-label="Listen to question" onClick={speakQuestion} disabled={paused||Boolean(controlError)||readyToComplete||!('speechSynthesis' in window)}><span><Volume2 size={21}/></span><small>Listen</small></button>
                   <button type="button" aria-label={isFullscreen?'Exit fullscreen':'Enter fullscreen'} onClick={()=>void toggleFullscreen()}><span>{isFullscreen?<Minimize2 size={21}/>:<Maximize2 size={21}/>}</span><small>Fullscreen</small></button>
                 </div>
                 <button type="button" className="call-end-button call-hangup" aria-label="Leave call" title="Leave call" onClick={()=>setConfirmLeave(true)}><PhoneOff size={21} aria-hidden="true"/></button>
@@ -538,8 +569,8 @@ export function InterviewRoomPage() {
               <form onSubmit={handleSubmitTurn} className="call-response">
                 <label htmlFor="fullscreen-interview-answer">Your response</label>
                 <p>Enter your response when ready. Audio and video controls are separate from answer submission.</p>
-                <textarea id="fullscreen-interview-answer" rows={6} required={!readyToComplete} disabled={readyToComplete||busy} value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="Type your response…"/>
-                <GradientButton disabled={busy||(!readyToComplete&&!answer.trim())} type="submit" variant="primary" size="md">{busy?"Submitting…":readyToComplete?"Retry final submission":!preview?"Submit response":questionIndex+1<job.questions.length?"Submit & next question":"Finish & submit interview"}</GradientButton>
+                <textarea id="fullscreen-interview-answer" rows={6} required={!readyToComplete} disabled={paused||Boolean(controlError)||readyToComplete||busy} value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="Type your response…"/>
+                <GradientButton disabled={paused||Boolean(controlError)||busy||(!readyToComplete&&!answer.trim())} type="submit" variant="primary" size="md">{busy?"Submitting…":readyToComplete?"Retry final submission":!preview?"Submit response":questionIndex+1<job.questions.length?"Submit & next question":"Finish & submit interview"}</GradientButton>
               </form>
               <footer><ShieldCheck size={17} aria-hidden="true"/><span>{activeSample?'Sample questions only. This is not a connected agent session.':'Keep this interview window active. Browser focus changes may be recorded as attention events.'}</span></footer>
             </aside>

@@ -266,7 +266,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       const round=c.interviewRound||1;
       const previousRounds=nextRound&&c.interviewedAt?[...(c.previousRounds||[]),{round,schedule:c.interviewSchedule,completedAt:c.interviewedAt,overallScore:c.overallScore,scores:c.scores,summary:c.summary,strengths:c.strengths,improvements:c.improvements,integrityNote:c.integrityNote,transcript:c.transcript}]:c.previousRounds;
       const interviewRound=nextRound?round+1:round;
-      return {...c,...(nextRound?{interviewedAt:undefined,overallScore:0,scores:{technical:0,communication:0,problemSolving:0,roleAlignment:0},summary:'Next interview round scheduled.',strengths:[],improvements:[],integrityNote:'',transcript:[],isNewSubmission:false}:{}),interviewSchedule,interviewRound,previousRounds,events:[...(c.events?.length?c.events:[{kind:'applied' as const,at:c.appliedAt}]),{kind:!nextRound&&c.interviewSchedule?'rescheduled' as const:'scheduled' as const,at:new Date().toISOString(),startsAt,round:interviewRound}]};
+      return {...c,...(nextRound?{interviewedAt:undefined,interviewTerminatedAt:undefined,overallScore:0,scores:{technical:0,communication:0,problemSolving:0,roleAlignment:0},summary:'Next interview round scheduled.',strengths:[],improvements:[],integrityNote:'',transcript:[],isNewSubmission:false}:{}),interviewSchedule,interviewRound,previousRounds,events:[...(c.events?.length?c.events:[{kind:'applied' as const,at:c.appliedAt}]),{kind:!nextRound&&c.interviewSchedule?'rescheduled' as const:'scheduled' as const,at:new Date().toISOString(),startsAt,round:interviewRound}]};
     })}));
   },[authRole,authToken]);
   const applyForJob = useCallback(async (job: InterviewTemplate, user: AuthUser) => {

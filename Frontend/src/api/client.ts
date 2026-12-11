@@ -447,3 +447,8 @@ export async function fetchJobCompanyLogo(token:string,id:string,signal:AbortSig
  if(!['image/png','image/jpeg'].includes(blob.type))throw new ApiError(415,'file_type','Unexpected logo format.');
  return blob;
 }
+
+export type InterviewControlStatus={id:string;status:'in_progress'|'paused'|'terminated'|'completed';round:number;startedAt:string;terminatedAt?:string};
+export const fetchInterviewControlStatus=(token:string,id:string,signal:AbortSignal)=>requestJSON<{interview:InterviewSession}>('/api/interviews/'+encodeURIComponent(id),{token,signal});
+export const fetchRecruiterSessionControl=(token:string,id:string,signal:AbortSignal)=>requestJSON<{session:InterviewControlStatus|null}>('/api/recruiter/candidates/'+encodeURIComponent(id)+'/session',{token,signal});
+export const controlRecruiterSession=(token:string,id:string,sessionId:string,action:'pause'|'resume'|'terminate')=>requestJSON<{session:InterviewControlStatus}>('/api/recruiter/candidates/'+encodeURIComponent(id)+'/session',{token,method:'PUT',body:JSON.stringify({sessionId,action})});

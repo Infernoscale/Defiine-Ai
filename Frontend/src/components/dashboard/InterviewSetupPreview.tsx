@@ -20,7 +20,7 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
   const role = templates.find(t => t.id === roleId);
   const eligible = candidates.filter(c => c.roleId === roleId && c.status !== 'Rejected' && c.status !== 'Hired');
   const candidate = eligible.find(c => c.id === candidateId);
-  const nextRound=Boolean(candidate?.interviewedAt);
+  const nextRound=Boolean(candidate?.interviewedAt||candidate?.interviewTerminatedAt);
   const round=(candidate?.interviewRound||1)+(nextRound?1:0);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
