@@ -39,7 +39,7 @@ interface CandidateScorecardDrawerProps {
   candidate: CandidateRecord | null;
   voiceSettings: VoiceSettings;
   onClose: () => void;
-  onUpdateStatus: (candidateId: string, status: CandidateStatus) => void;
+  onUpdateStatus: (candidateId: string, status: CandidateStatus) => Promise<void>;
   onUpdateNotes: (candidateId: string, recruiterNotes: string) => Promise<void>;
   applications: CandidateRecord[];
   onSelectApplication: (id:string) => void;
@@ -122,6 +122,9 @@ export function CandidateScorecardDrawer({
   const [tab, setTab] = useState<'profile'|'applications'|'history'|'scorecard'|'notes'>('profile');
   const bodyRef=useRef<HTMLDivElement>(null);
   const [notesBusy,setNotesBusy]=useState(false);
+  const [decisionBusy,setDecisionBusy]=useState(false);
+  const [decisionError,setDecisionError]=useState('');
+  const decide=async(status:CandidateStatus)=>{if(!candidate||decisionBusy||candidate.status===status)return;if(['Hired','Rejected'].includes(status)&&!window.confirm('Confirm decision: '+status+'?'))return;setDecisionBusy(true);setDecisionError('');try{await onUpdateStatus(candidate.id,status);}catch(err){setDecisionError(err instanceof Error?err.message:'Unable to save decision.');}finally{setDecisionBusy(false);}};
   const [notesError,setNotesError]=useState('');
   const [notesDraft, setNotesDraft] = useState('');
   const [notesSavedBanner, setNotesSavedBanner] = useState(false);
@@ -146,7 +149,7 @@ export function CandidateScorecardDrawer({
     if (candidate) {
       setNotesDraft(candidate.recruiterNotes);
       setNotesSavedBanner(false);
-      setNotesError('');setNotesBusy(false);setTab('profile');
+      setNotesError('');setNotesBusy(false);setDecisionError('');setTab('profile');
     }
     // Stop any turn audio when switching candidate or closing drawer
     playbackRunIdRef.current += 1;
@@ -364,7 +367,9 @@ export function CandidateScorecardDrawer({
                   Pipeline Decision
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
-                  <GradientButton
+                  <button type="button" className="profile-text-button" disabled={decisionBusy} onClick={()=>void decide('Screening passed')}>Pass screening</button>
+                  <button type="button" className="profile-text-button" disabled={decisionBusy} onClick={()=>void decide('Hired')}>Mark hired</button>
+                  <GradientButton disabled={decisionBusy}
                     size="sm"
                     variant={
                       candidate.status === 'Shortlisted'
@@ -372,7 +377,7 @@ export function CandidateScorecardDrawer({
                         : 'secondary'
                     }
                     onClick={() =>
-                      onUpdateStatus(candidate.id, 'Shortlisted')
+                      void decide('Shortlisted')
                     }
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -380,7 +385,7 @@ export function CandidateScorecardDrawer({
                   </GradientButton>
                   <button
                     type="button"
-                    onClick={() => onUpdateStatus(candidate.id, 'Advanced')}
+                    disabled={decisionBusy} onClick={() => void decide('Advanced')}
                     className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer border ${
                       candidate.status === 'Advanced'
                         ? 'bg-[#281a1c] text-white border-[#281a1c] shadow-xs'
@@ -395,7 +400,7 @@ export function CandidateScorecardDrawer({
                     variant={
                       candidate.status === 'Rejected' ? 'primary' : 'secondary'
                     }
-                    onClick={() => onUpdateStatus(candidate.id, 'Rejected')}
+                    disabled={decisionBusy} onClick={() => void decide('Rejected')}
                   >
                     <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
                     Reject
@@ -404,6 +409,7 @@ export function CandidateScorecardDrawer({
               </div>
             </div>
 
+            {decisionError&&<p role="alert" className="profile-error px-5">{decisionError}</p>}
             <nav className="candidate-review-tabs" aria-label="Candidate review sections">
               {([['profile','Profile'],['applications','Applications'],['history','Interview history'],['scorecard','Scorecard'],['notes','Recruiter notes']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>selectTab(id)}>{label}</button>)}
             </nav>

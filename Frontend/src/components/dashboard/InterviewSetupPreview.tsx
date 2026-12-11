@@ -18,7 +18,7 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
   const [duration, setDuration] = useState('35');
   const [draft, setDraft] = useState<{ name: string; title: string; date: string; time: string; duration: string } | null>(null);
   const role = templates.find(t => t.id === roleId);
-  const eligible = candidates.filter(c => c.roleId === roleId && c.status !== 'Rejected' && !c.interviewedAt);
+  const eligible = candidates.filter(c => c.roleId === roleId && c.status !== 'Rejected' && c.status !== 'Hired' && !c.interviewedAt);
   const candidate = eligible.find(c => c.id === candidateId);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
