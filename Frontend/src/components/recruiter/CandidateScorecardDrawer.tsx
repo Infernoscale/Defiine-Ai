@@ -93,7 +93,7 @@ export function CandidateScorecardDrawer({
           if (!details) profile = sampleCareer;
           else if (details.shareCareerProfile) {
             const { headline, about, location, experience, certifications, college, degree } = details;
-            profile = { headline, about, location, experience, certifications, college, degree };
+            profile = { headline, about, location, experience, certifications, college, degree, ...(details.shareLinks?{links:details.links,customLinks:details.customLinks}:{}) };
           }
         } catch { /* a broken preview record does not affect the scorecard */ }
       }

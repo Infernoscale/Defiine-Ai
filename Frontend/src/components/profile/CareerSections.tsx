@@ -2,6 +2,7 @@ import { Briefcase, GraduationCap, BadgeCheck, Plus, Pencil } from 'lucide-react
 import { useState } from 'react';
 import type { Certification, SharedCareerProfile, WorkExperience } from '../../types/profile';
 import './career-profile.css';
+import { ProfileLinksList } from './ProfileLinks';
 
 const monthLabel = (value?: string) => {
   if (!value || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return '';
@@ -60,6 +61,7 @@ export function SharedCareerDetails({ profile }: { profile: SharedCareerProfile 
       <div className="career-education"><GraduationCap size={19} aria-hidden="true"/><div><strong>{profile.degree}</strong><p>{profile.college}</p></div></div>
     </section>}
     <section><h4>Certifications</h4><CareerCertifications entries={profile.certifications}/></section>
+    {(profile.links || profile.customLinks?.length) && <section><h4>Links &amp; socials</h4><ProfileLinksList links={profile.links} customLinks={profile.customLinks}/></section>}
   </div>;
 }
 

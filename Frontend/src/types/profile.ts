@@ -32,12 +32,18 @@ export interface CareerProfile {
   experience?: WorkExperience[];
   certifications?: Certification[];
 }
+export interface ProfileLink { label: string; url: string }
 export interface SharedCareerProfile extends CareerProfile {
+  links?: Record<string,string>;
+  customLinks?: ProfileLink[];
   college?: string;
   degree?: string;
 }
 export interface CandidateDetails extends CareerProfile {
   shareCareerProfile?: boolean;
+  shareLinks?: boolean;
+  links?: Record<string,string>;
+  customLinks?: ProfileLink[];
   school: string; higherSecondarySchool: string; college: string; degree: string;
   dateOfBirth: string; address: string;
   grade10: AcademicResult; grade12: AcademicResult; graduation: AcademicResult;
@@ -48,7 +54,7 @@ export interface ProfileFile {
   name: string; contentType: string; size: number; updatedAt: string;
 }
 export type ProfileFileKind = 'logo' | 'resume' | 'photo' | 'cover';
-export interface CompanyDetails { industry:string; location:string; address?:string; website:string; links?:Record<string,string>; size:string; description:string }
+export interface CompanyDetails { industry:string; location:string; address?:string; website:string; links?:Record<string,string>; customLinks?:ProfileLink[]; size:string; description:string }
 export const emptyCompany=():CompanyDetails=>({industry:'',location:'',website:'',size:'',description:''});
 export interface ResumeDocument {
   summary?: string;

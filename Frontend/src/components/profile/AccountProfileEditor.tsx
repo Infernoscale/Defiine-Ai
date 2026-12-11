@@ -3,10 +3,11 @@ import { CareerCertifications, CareerExperience, CertificationEditor, Experience
 import { SelectDropdown } from '../ui/SelectDropdown';
 import {PhotoField,ImageFraming} from './ImageFraming';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BadgeCheck, Bell, Briefcase, Building2, CalendarClock, ChartNoAxesColumn, CheckCircle2, Circle, Download, FileText, GraduationCap, Image as ImageIcon, Shield, SlidersHorizontal, UploadCloud, Pencil, Plus, Trash2, UserRound, Video, X } from 'lucide-react';
+import { BadgeCheck, Bell, Briefcase, Building2, CalendarClock, ChartNoAxesColumn, CheckCircle2, Circle, Download, FileText, GraduationCap, Image as ImageIcon, Link2, Shield, SlidersHorizontal, UploadCloud, Pencil, Plus, Trash2, UserRound, Video, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { CreateGooglePasswordForm } from './CreateGooglePasswordForm';
+import { LinksEditor, ProfileLinksList } from './ProfileLinks';
 import { useProfile } from '../../context/ProfileContext';
 import { emptyCandidate, emptyCompany, emptyResult, newDegree, formatBytes, formatResult, gradeLimit, type AcademicResult, type CandidateDetails, type CompanyDetails, type DegreeRecord, type DegreeStatus, type GradeUnit, type ProfileFileKind } from '../../types/profile';
 import './profile.css';
@@ -149,7 +150,7 @@ function FileField({kind,disabled}:{kind:ProfileFileKind;disabled:boolean}) {
   </div>;
 }
 
-type EditorSection = 'experience' | 'certifications' | 'basic' | 'education' | 'resume' | 'photo' | 'company' | 'logo' | 'cover';
+type EditorSection = 'experience' | 'certifications' | 'basic' | 'education' | 'resume' | 'photo' | 'company' | 'logo' | 'cover' | 'links';
 export type SettingsSection = EditorSection | 'recruiter' | 'security' | 'interviews' | 'notifications' | 'preferences';
 
 const candidateSections = [
@@ -157,10 +158,12 @@ const candidateSections = [
   { id: 'education', label: 'Education', Icon: GraduationCap },
   { id: 'resume', label: 'Résumé', Icon: FileText },
   { id: 'photo', label: 'Profile photo', Icon: ImageIcon },
+  { id: 'links', label: 'Links & socials', Icon: Link2 },
 ] as const;
 const companySections = [
   { id: 'company', label: 'Company information', Icon: Building2 },
   { id: 'recruiter', label: 'Recruiter information', Icon: UserRound },
+  { id: 'links', label: 'Links & socials', Icon: Link2 },
   { id: 'logo', label: 'Company logo', Icon: ImageIcon },
 ] as const;
 
@@ -252,9 +255,12 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
           }
           case 'experience': candidateDetails = { ...savedCandidate, experience: candidate.experience }; break;
           case 'certifications': candidateDetails = { ...savedCandidate, certifications: candidate.certifications }; break;
+          case 'links': candidateDetails = { ...savedCandidate, links: candidate.links, customLinks: candidate.customLinks, shareLinks: candidate.shareLinks }; break;
         }
       }
-      await ctx.save(isCandidate ? candidateDetails : undefined, onboarding || Boolean(isCandidate ? profile.resume : profile.logo), isCandidate ? undefined : company);
+      const savedCompany = profile.company ?? emptyCompany();
+      const companyDetails = !onboarding && section === 'links' ? { ...savedCompany, website: company.website, links: company.links, customLinks: company.customLinks } : company;
+      await ctx.save(isCandidate ? candidateDetails : undefined, onboarding || Boolean(isCandidate ? profile.resume : profile.logo), isCandidate ? undefined : companyDetails);
       setCandidate(candidateDetails);
       setInvalidFields([]);
       setSavedRevision(n=>n+1);
@@ -263,7 +269,7 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
       onSaved?.();
     }catch(e){setError(errorMessage(e));}finally{setBusy(false);}
   };
-  const editingDetails = onboarding || section === 'basic' || section === 'education' || section === 'company' || section === 'experience' || section === 'certifications';
+  const editingDetails = onboarding || section === 'basic' || section === 'education' || section === 'company' || section === 'experience' || section === 'certifications' || section === 'links';
   const editor = <form ref={setupForm} id={onboarding ? 'first-login-form' : undefined} hidden={!onboarding && !editingDetails && section !== 'resume' && section !== 'photo' && section !== 'logo' && section !== 'cover'} noValidate onSubmit={submit} onChange={event => { if(invalidFields.length) collectInvalid(event.currentTarget); }} className="profile-editor">
     {onboarding && <header className="setup-step-heading">
       <p>Step {step + 1} of {steps.length}</p>
@@ -271,6 +277,14 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
     </header>}
     {ctx.preview && (onboarding || editingDetails) && <aside className="profile-preview-notice"><strong>Design preview</strong><span>Use sample data only. Files stay in this browser session.</span>{isCandidate&&<button type="button" className="profile-text-button" onClick={()=>{setCandidate({ ...sampleCandidate(), ...sampleCareer, shareCareerProfile: true });ctx.sample('resume');}}>Fill sample profile</button>}</aside>}
     {section === 'cover' && <section className="profile-section"><header><h2>Cover banner</h2><p>Personalize the banner displayed at the top of your profile.</p></header><CoverField recruiter={!isCandidate}/></section>}
+    {section === 'links' && <section className="profile-section">
+      <header>{!onboarding && <h2>Links &amp; socials</h2>}<p>Add your professional website and social links. All fields are optional.</p></header>
+      {isCandidate ? <LinksEditor links={candidate.links} customLinks={candidate.customLinks}
+        onChange={(links,customLinks)=>setCandidate(prev=>({...prev,links,customLinks}))}
+        shareLinks={candidate.shareLinks===true} onShare={shareLinks=>setCandidate(prev=>({...prev,shareLinks}))}/>
+        : <LinksEditor company links={{...company.links,website:company.website}} customLinks={company.customLinks}
+          onChange={(all,customLinks)=>{const {website='',...links}=all;setCompany(prev=>({...prev,website,links,customLinks}));}}/>}
+    </section>}
     {isCandidate ? <>
       {section === 'photo' && <section className="profile-section">
         <header>{!onboarding && <h2>Profile photo</h2>}<p>Choose and crop the photo used in your candidate account.</p></header>
@@ -338,9 +352,6 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
           <label>Industry<input value={company.industry} maxLength={120} onChange={e => setCompany({ ...company, industry: e.target.value })}/></label>
           <label>Company size<SelectDropdown ariaLabel="Company size" value={company.size} onChange={size => setCompany({ ...company, size })} options={['', '1–10', '11–50', '51–200', '201–500', '501–1,000', '1,001+'].map(value => ({ value, label: value || 'Select company size' }))}/></label>
           <label>Location<input value={company.location} maxLength={160} onChange={e => setCompany({ ...company, location: e.target.value })}/></label>
-          <label>Website<input type="url" value={company.website} maxLength={240} placeholder="https://example.com" onChange={e => setCompany({ ...company, website: e.target.value })}/></label>
-          <label>LinkedIn URL<input type="url" value={company.links?.linkedin ?? ''} maxLength={240} onChange={e => setCompany({ ...company, links: { ...company.links, linkedin: e.target.value } })}/></label>
-          <label>Careers URL<input type="url" value={company.links?.careers ?? ''} maxLength={240} onChange={e => setCompany({ ...company, links: { ...company.links, careers: e.target.value } })}/></label>
           <label className="profile-full">Street address<textarea rows={2} maxLength={600} value={company.address ?? ''} onChange={e => setCompany({ ...company, address: e.target.value })}/></label>
           <label className="profile-full">About the organization<textarea rows={3} value={company.description} maxLength={1200} onChange={e => setCompany({ ...company, description: e.target.value })}/></label>
         </div>
@@ -366,7 +377,7 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
     </div>}
   </form>;
 
-  if (!onboarding) return <>{message&&<ProfileSavedToast message={message} onClose={()=>setMessage('')}/>}{savedView ? <div className="profile-section profile-saved-records"><header className="profile-saved-header"><div><h2>{section==='basic'?'Personal information':section==='company'?'Company details':'Education'}</h2><p>Saved information</p></div><RecordPencil label="Edit saved information" onClick={()=>setSavedView(false)}/></header>{section==='basic'?<DetailsList rows={[[ 'Full name',user.name ],['Email address',user.email],['Professional headline',candidate.headline],['Location',candidate.location],['About',candidate.about],['Date of birth',candidate.dateOfBirth],['Address',candidate.address],['Career profile sharing',candidate.shareCareerProfile?'Enabled':'Disabled']]}/>:section==='company'?<DetailsList rows={[[ 'Company',user.company ],['Industry',company.industry],['Company size',company.size],['Location',company.location],['Website',company.website],['LinkedIn',company.links?.linkedin],['Careers page',company.links?.careers],['Address',company.address],['About',company.description]]}/>:<EducationContent candidate={candidate} expanded onEdit={()=>setSavedView(false)}/>}</div>:editor}</>;
+  if (!onboarding) return <>{message&&<ProfileSavedToast message={message} onClose={()=>setMessage('')}/>}{savedView ? <div className="profile-section profile-saved-records"><header className="profile-saved-header"><div><h2>{section==='basic'?'Personal information':section==='company'?'Company details':'Education'}</h2><p>Saved information</p></div><RecordPencil label="Edit saved information" onClick={()=>setSavedView(false)}/></header>{section==='basic'?<DetailsList rows={[[ 'Full name',user.name ],['Email address',user.email],['Professional headline',candidate.headline],['Location',candidate.location],['About',candidate.about],['Date of birth',candidate.dateOfBirth],['Address',candidate.address],['Career profile sharing',candidate.shareCareerProfile?'Enabled':'Disabled']]}/>:section==='company'?<DetailsList rows={[[ 'Company',user.company ],['Industry',company.industry],['Company size',company.size],['Location',company.location],['Address',company.address],['About',company.description]]}/>:<EducationContent candidate={candidate} expanded onEdit={()=>setSavedView(false)}/>}</div>:editor}</>;
   return <div className="profile-settings-layout setup-wizard">
     <div className="setup-rail"><nav className="profile-settings-nav" aria-label="Setup steps">
       {steps.map(({ id, label, Icon }, index) => <button
@@ -529,7 +540,7 @@ export function ProfileSummary({ onEdit, activity }: {
 }) {
   const {profile,loading,error,reload,preview}=useProfile();
   const {user}=useAuth();
-  const [view, setView] = useState<'overview' | 'experience' | 'education' | 'certifications'>('overview');
+  const [view, setView] = useState<'overview' | 'experience' | 'education' | 'certifications' | 'links' | 'organization' | 'recruiter'>('overview');
   const [recordEdit,setRecordEdit]=useState<{section:'experience'|'certifications';id:string}|null>(null);
   const [savedNotice,setSavedNotice]=useState(false);
   useEffect(()=>{if(!savedNotice)return;const t=window.setTimeout(()=>setSavedNotice(false),3500);return()=>window.clearTimeout(t);},[savedNotice]);
@@ -569,11 +580,11 @@ export function ProfileSummary({ onEdit, activity }: {
       {media==='cover'&&<ProfileImageDialog src={coverUrl} title="Cover banner" onClose={()=>setMedia(null)}/>}
       {media==='avatar'&&avatarUrl&&<ProfileImageDialog src={avatarUrl} title={recruiter?'Company logo':'Profile photo'} onClose={()=>setMedia(null)}/>}
       {media==='edit'&&<ProfileMediaDialog title="Edit cover banner" onClose={()=>setMedia(null)}><CoverField recruiter={recruiter}/></ProfileMediaDialog>}
-      {!recruiter && <nav className="career-profile-tabs" aria-label="Profile sections">
-        {([['overview','Overview'],['experience','Work experience'],['education','Education'],['certifications','Certifications']] as const).map(([id,label]) =>
+      <nav className="career-profile-tabs" aria-label="Profile sections">
+        {(recruiter ? ([['overview','Overview'],['organization','Organization'],['recruiter','Recruiter information'],['links','Links & socials']] as const) : ([['overview','Overview'],['experience','Work experience'],['education','Education'],['certifications','Certifications'],['links','Links & socials']] as const)).map(([id,label]) =>
           <button key={id} type="button" aria-current={view === id ? 'true' : undefined} onClick={() => setView(id)}>{label}</button>
         )}
-      </nav>}
+      </nav>
     </header>
     {!recruiter && view === 'experience' && <SummaryCard title="Work experience" icon={<Briefcase size={19} aria-hidden="true"/>}
       action={<RecordPencil label="Edit work experience" onClick={()=>onEdit('experience')}/>}>
@@ -584,6 +595,11 @@ export function ProfileSummary({ onEdit, activity }: {
       <CareerCertifications entries={c?.certifications} onEdit={id=>setRecordEdit({section:'certifications',id})}/>
     </SummaryCard>}
     {!recruiter && view==='education' && <SummaryCard title="Education" icon={<GraduationCap size={19} aria-hidden="true"/>} action={<RecordPencil label="Edit education" onClick={()=>onEdit('education')}/>}><EducationContent candidate={c} expanded onEdit={()=>onEdit('education')}/></SummaryCard>}
+    {view === 'links' && <SummaryCard title="Links &amp; socials" icon={<Link2 size={19} aria-hidden="true"/>} action={<RecordPencil label="Edit links and socials" onClick={()=>onEdit('links')}/>}>
+      <ProfileLinksList links={recruiter?{...company?.links,website:company?.website||''}:c?.links} customLinks={recruiter?company?.customLinks:c?.customLinks} company={recruiter}/>
+    </SummaryCard>}
+    {recruiter && view==='organization' && <><SummaryCard title="Organization details" icon={<Building2 size={19}/>} action={<RecordPencil label="Edit organization details" onClick={()=>onEdit('company')}/>}><DetailsList rows={[[ 'Industry',company?.industry ],[ 'Company size',company?.size ],[ 'Location',company?.location ],[ 'Street address',company?.address ]]}/></SummaryCard><SummaryCard title="About the organization" action={<RecordPencil label="Edit organization description" onClick={()=>onEdit('company')}/>}><p className="profile-about">{company?.description||'No organization description added yet.'}</p></SummaryCard></>}
+    {recruiter && view==='recruiter' && <SummaryCard title="Recruiter information" icon={<UserRound size={19}/>} action={<RecordPencil label="View recruiter settings" onClick={()=>onEdit('recruiter')}/>}><DetailsList rows={[[ 'Recruiter',user.name ],[ 'Account email',user.email ],[ 'Company',user.company ]]}/></SummaryCard>}
     {recordEdit&&<ProfileMediaDialog title={recordEdit.section==='experience'?'Edit work experience':'Edit certification'} onClose={()=>setRecordEdit(null)}><AccountProfileEditor section={recordEdit.section} initialRecordId={recordEdit.id} onSaved={()=>{setRecordEdit(null);setSavedNotice(true);}}/></ProfileMediaDialog>}
     {savedNotice&&<ProfileSavedToast message="Your profile has been saved." onClose={()=>setSavedNotice(false)}/>}
     {view === 'overview' && activity && <dl className="profile-activity" aria-label="Application activity">
@@ -595,7 +611,7 @@ export function ProfileSummary({ onEdit, activity }: {
     {view === 'overview' && <div className="profile-overview-layout">
       <div className="profile-overview-main">
         {loading?<SummaryCard title="Loading profile"><p role="status" className="profile-muted">Retrieving your account details…</p></SummaryCard>:error?<SummaryCard title="Profile unavailable"><p role="alert">{error}</p><button className="profile-outline-button" onClick={reload}>Retry</button></SummaryCard>:recruiter?
-          <><SummaryCard title="Organization details" icon={<Building2 size={19} aria-hidden="true"/>} description="Information used in your hiring workspace." action={<RecordPencil label="Edit organization details" onClick={()=>onEdit('company')}/>} ><DetailsList rows={[['Industry',company?.industry],['Company size',company?.size],['Location',company?.location],['Website',company?.website],['LinkedIn',company?.links?.linkedin],['Careers page',company?.links?.careers],['Street address',company?.address]]}/></SummaryCard>
+          <><SummaryCard title="Organization details" icon={<Building2 size={19} aria-hidden="true"/>} description="Information used in your hiring workspace." action={<RecordPencil label="Edit organization details" onClick={()=>onEdit('company')}/>} ><DetailsList rows={[['Industry',company?.industry],['Company size',company?.size],['Location',company?.location],['Street address',company?.address]]}/></SummaryCard>
           <SummaryCard title="About the organization" icon={<Building2 size={19} aria-hidden="true"/>} action={<RecordPencil label="Edit about the organization" onClick={()=>onEdit('company')}/>}><p className="profile-about">{company?.description||'No organization description added yet.'}</p></SummaryCard></>:
           <><SummaryCard title="About" icon={<UserRound size={19} aria-hidden="true"/>} action={<RecordPencil label="Edit about" onClick={()=>onEdit('basic')}/>}>
             <p className="profile-about">{c?.about || 'Add a short introduction to your profile.'}</p>
@@ -605,6 +621,7 @@ export function ProfileSummary({ onEdit, activity }: {
           <SummaryCard title="Certifications" icon={<BadgeCheck size={19} aria-hidden="true"/>} action={<RecordPencil label="Edit certifications" onClick={()=>onEdit('certifications')}/>}><CareerCertifications entries={(c?.certifications ?? []).slice(0,2)} onEdit={id=>setRecordEdit({section:'certifications',id})}/></SummaryCard></>}
       </div>
       <aside className="profile-overview-aside" aria-label="Account identity">
+        {profile && <SummaryCard title="Links &amp; socials" icon={<Link2 size={19}/>} action={<RecordPencil label="Edit links and socials" onClick={()=>onEdit('links')}/>}><ProfileLinksList links={recruiter?{...company?.links,website:company?.website||''}:c?.links} customLinks={recruiter?company?.customLinks:c?.customLinks} company={recruiter}/></SummaryCard>}
         {recruiter && <SummaryCard title="Recruiter account" icon={<UserRound size={19} aria-hidden="true"/>} action={<button type="button" className="profile-text-button" onClick={() => onEdit('recruiter')}>View account</button>}>
           <DetailsList rows={[[ 'Recruiter', user.name ], [ 'Account email', user.email ]]}/>
         </SummaryCard>}

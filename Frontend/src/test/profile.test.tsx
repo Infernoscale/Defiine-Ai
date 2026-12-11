@@ -25,7 +25,7 @@ describe('Role-specific profile onboarding',()=>{
         return json({profile});
       }
       if(path.endsWith('/api/profile')&&options?.method==='PUT'){
-        const data=JSON.parse(String(options.body));expect(data.candidate.grade10.value).toBe(91.25);expect(data.candidate.semesters[0].semester).toBe(1);
+        const data=JSON.parse(String(options.body));expect(data.candidate.grade10.value).toBe(91.25);expect(data.candidate.semesters[0].semester).toBe(1);expect(data.candidate.links.linkedin).toBe('https://example.test/linkedin');
         profile={...profile,candidate:data.candidate,completed:data.complete};return json({profile});
       }
       if(path.endsWith('/api/profile'))return json({profile});
@@ -45,6 +45,8 @@ describe('Role-specific profile onboarding',()=>{
     fireEvent.change(input,{target:{files:[new File(['%PDF-1.7 test'],'test.pdf',{type:'application/pdf'})]}});
     await screen.findByText('test.pdf');
     fireEvent.click(screen.getByRole('button',{name:'Next'}));
+    fireEvent.click(screen.getByRole('button',{name:'Next'}));
+    fireEvent.change(screen.getByLabelText('LinkedIn'),{target:{value:'https://example.test/linkedin'}});
     fireEvent.click(screen.getByRole('button',{name:'Complete setup'}));
     await waitFor(()=>expect(screen.getByText('Dashboard opened')).toBeTruthy());
     expect(calls).toHaveBeenCalled();
