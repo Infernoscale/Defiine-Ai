@@ -57,3 +57,26 @@ func TestCandidateApplicationAndSchedule(t *testing.T) {
  response=doJSON(t,server,http.MethodGet,"/api/candidate/applications",other,nil)
  mine.Candidates=nil;if err:=json.Unmarshal(response.Body.Bytes(),&mine);err!=nil{t.Fatal(err)};if len(mine.Candidates)!=0{t.Fatal("other applicant accessed record")}
 }
+
+func TestInterviewInvitationAndReconnect(t *testing.T){
+ st,err:=store.New(filepath.Join(t.TempDir(),"session.json"),"interview-test-secret");if err!=nil{t.Fatal(err)}
+ candidate,u,err:=st.RegisterUser("Candidate","reconnect@example.test","ExamplePassword!","candidate","",false);if err!=nil{t.Fatal(err)}
+ hr,owner,err:=st.RegisterUser("Recruiter","reconnect-hr@example.test","ExamplePassword!","recruiter","Company",false);if err!=nil{t.Fatal(err)}
+ h:=NewServer(st,Config{StrictAuth:true}).Handler()
+ job,_,err:=st.UpsertTemplate(models.InterviewTemplate{HiringOwnerID:owner.ID,RoleTitle:"Engineer",OpenPositions:1,Questions:[]models.InterviewQuestion{{Prompt:"Describe a project",ExpectedSignals:[]string{"private rubric"},Competency:"technical"}}});if err!=nil{t.Fatal(err)}
+ body:=map[string]string{"roleId":job.ID,"candidateName":u.Name,"candidateEmail":u.Email}
+ if r:=doJSON(t,h,http.MethodPost,"/api/interviews",candidate,body);r.Code!=403{t.Fatalf("uninvited start %d",r.Code)}
+ if r:=doJSON(t,h,http.MethodPost,"/api/interviews",hr,body);r.Code!=403{t.Fatalf("recruiter start %d",r.Code)}
+ app,_,err:=st.ApplyForJob(u,job.ID);if err!=nil{t.Fatal(err)}
+ if _,err=st.ScheduleInterview(app.ID,models.InterviewSchedule{StartsAt:time.Now().UTC().Format(time.RFC3339),DurationMinutes:35},owner.ID);err!=nil{t.Fatal(err)}
+ start:=func()models.InterviewSession{
+  r:=doJSON(t,h,http.MethodPost,"/api/interviews",candidate,body);var out struct{Interview models.InterviewSession}
+  if r.Code!=201||json.Unmarshal(r.Body.Bytes(),&out)!=nil||out.Interview.ID==""||strings.Contains(r.Body.String(),"private rubric"){t.Fatalf("start: %d %s",r.Code,r.Body.String())}
+  return out.Interview
+ }
+ first:=start()
+ if r:=doJSON(t,h,http.MethodPost,"/api/interviews/"+first.ID+"/complete",candidate,nil);r.Code!=409{t.Fatalf("early completion: %d",r.Code)}
+ if r:=doJSON(t,h,http.MethodPost,"/api/interviews/"+first.ID+"/respond",candidate,map[string]any{"answer":"I built a project and tested it with logs.","responseMode":"tts"});r.Code!=200{t.Fatalf("answer: %d %s",r.Code,r.Body.String())}
+ resumed:=start()
+ if first.ID!=resumed.ID||len(resumed.Turns)!=1{t.Fatal("reconnect lost interview progress")}
+}

@@ -73,12 +73,14 @@ func (s *Server) handleCreateInterview(w http.ResponseWriter, r *http.Request) {
 
 	userID := ""
 	if ac.user != nil {
+		if ac.user.Role!="candidate"||ac.user.VerificationPending {writeError(w,403,"forbidden","A verified candidate account is required to enter an interview.");return}
 		userID = ac.user.ID
-  if ac.user.Role=="candidate"{req.CandidateName=ac.user.Name;req.CandidateEmail=ac.user.Email}
+		req.CandidateName=ac.user.Name;req.CandidateEmail=ac.user.Email
 	}
 
-	sess, tpl, err := s.store.CreateInterview(userID, req.CandidateName, req.CandidateEmail, req.RoleID)
+	sess, tpl, err := s.store.CreateInterview(userID, req.CandidateName, req.CandidateEmail, req.RoleID, ac.user!=nil)
 	if err != nil {
+		if errors.Is(err,store.ErrInterviewNotInvited){writeError(w,403,"invitation_required","A scheduled interview invitation is required.");return}
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "template_not_found", "Interview template not found.")
 			return
@@ -88,18 +90,19 @@ func (s *Server) handleCreateInterview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var currentQ *models.InterviewQuestion
-	if len(tpl.Questions) > 0 {
-		q := tpl.Questions[0]
+	if !sess.ReadyToComplete && sess.CurrentQuestionIndex>=0 && sess.CurrentQuestionIndex<len(tpl.Questions) {
+		q := tpl.Questions[sess.CurrentQuestionIndex]
+		if sess.ActiveFollowUp!=nil{q.Prompt=sess.ActiveFollowUp.Prompt}
 		currentQ = &q
 	}
 
 	total:=len(tpl.Questions)
- if ac.user!=nil&&ac.user.Role=="candidate" {tpl.Questions=[]models.InterviewQuestion{};if currentQ!=nil{currentQ=safeQuestion(currentQ)}}
+ if ac.user!=nil&&ac.user.Role=="candidate" {sess=safeSession(sess);tpl.Questions=[]models.InterviewQuestion{};if currentQ!=nil{currentQ=safeQuestion(currentQ)}}
  writeJSON(w, http.StatusCreated, map[string]any{
 		"interview":       sess,
 		"template":        tpl,
 		"currentQuestion": currentQ,
-		"questionIndex":   0,
+		"questionIndex":   sess.CurrentQuestionIndex,
 		"totalQuestions":  total,
 	})
 }
@@ -201,11 +204,13 @@ func (s *Server) handleCompleteInterview(w http.ResponseWriter, r *http.Request)
 	}
 
 	if ac.user!=nil&&ac.user.Role=="candidate"{req.Turns=nil}
- sess, cand, eval, alreadyCompleted, err := s.store.CompleteInterview(id, req.IntegrityNote, req.Turns)
+ sess, cand, eval, alreadyCompleted, err := s.store.CompleteInterview(id, req.IntegrityNote, req.Turns, ac.user!=nil&&ac.user.Role=="candidate")
 	if err != nil {
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			writeError(w, http.StatusNotFound, "interview_not_found", "Interview session not found.")
+		case errors.Is(err,store.ErrInterviewNotReady):
+			writeError(w,409,"interview_not_ready","Complete the interview questions before submitting.")
 		case errors.Is(err, store.ErrNoTurns):
 			writeError(w, http.StatusBadRequest, "no_turns", "At least one response is required to complete an interview.")
 		default:
@@ -218,7 +223,7 @@ func (s *Server) handleCompleteInterview(w http.ResponseWriter, r *http.Request)
 	if alreadyCompleted {
 		status = http.StatusOK
 	}
-	if ac.user!=nil&&ac.user.Role=="candidate"{sess=safeSession(sess);cand.Transcript=sess.Turns;cand.RecruiterNotes=""}
+	if ac.user!=nil&&ac.user.Role=="candidate"{sess=safeSession(sess);cand=applicantRecord(cand);eval=models.FinalInterviewEvaluation{OverallScore:eval.OverallScore}}
  writeJSON(w, status, map[string]any{
 		"interview":  sess,
 		"candidate":  cand,

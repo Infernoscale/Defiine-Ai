@@ -200,6 +200,7 @@ type ActiveFollowUp struct {
 
 // InterviewSession represents a persisted candidate AI interview session.
 type InterviewSession struct {
+ ReadyToComplete bool `json:"readyToComplete,omitempty"`
 	ID                   string           `json:"id"`
 	UserID               string           `json:"userId,omitempty"`
 	CandidateName        string           `json:"candidateName"`

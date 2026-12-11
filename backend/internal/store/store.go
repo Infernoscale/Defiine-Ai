@@ -645,7 +645,7 @@ func (s *Store) ListInterviews(user *models.User) []models.InterviewSession {
 }
 
 // CreateInterview starts a new InterviewSession for an existing template.
-func (s *Store) CreateInterview(userID, candidateName, candidateEmail, roleID string) (models.InterviewSession, models.InterviewTemplate, error) {
+func (s *Store) CreateInterview(userID, candidateName, candidateEmail, roleID string, requireInvitation ...bool) (models.InterviewSession, models.InterviewTemplate, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -657,8 +657,18 @@ func (s *Store) CreateInterview(userID, candidateName, candidateEmail, roleID st
 			break
 		}
 	}
-	if tpl == nil {
+	if tpl == nil || len(tpl.Questions)==0 {
 		return models.InterviewSession{}, models.InterviewTemplate{}, ErrNotFound
+	}
+	if len(requireInvitation)>0 && requireInvitation[0] {
+		allowed:=false
+		for _,application:=range s.candidates {
+			if application.ApplicantID==userID && application.RoleID==roleID && application.HiringOwnerID==tpl.HiringOwnerID && application.InterviewSchedule!=nil && application.Status!="Rejected" && application.InterviewedAt=="" {allowed=true;break}
+		}
+		if !allowed{return models.InterviewSession{},models.InterviewTemplate{},ErrInterviewNotInvited}
+		for _,existing:=range s.interviews {
+			if existing.UserID==userID && existing.RoleID==roleID && existing.Status=="in_progress" {return existing,*tpl,nil}
+		}
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -676,8 +686,10 @@ func (s *Store) CreateInterview(userID, candidateName, candidateEmail, roleID st
 		Turns:                []models.TranscriptTurn{},
 		StartedAt:            now,
 	}
+	previous:=s.interviews
 	s.interviews = append([]models.InterviewSession{sess}, s.interviews...)
 	if err := s.persistLocked(); err != nil {
+		s.interviews=previous
 		return models.InterviewSession{}, models.InterviewTemplate{}, err
 	}
 	return sess, *tpl, nil
@@ -729,9 +741,11 @@ func (s *Store) RespondInterview(id, answer, responseMode string, durationSecond
 	}
 
 	sess := s.interviews[idx]
-	if sess.Status == "completed" {
+	if sess.Status == "completed" || sess.ReadyToComplete {
 		return RespondResult{}, ErrSessionCompleted
 	}
+	prior:=sess
+	sess.Turns=append([]models.TranscriptTurn(nil),sess.Turns...)
 
 	var tpl *models.InterviewTemplate
 	for i := range s.templates {
@@ -806,6 +820,7 @@ func (s *Store) RespondInterview(id, answer, responseMode string, durationSecond
 			res.NextQuestionIndex = qIdx + 1
 			res.NextQuestion = &nextQ
 		} else {
+			sess.ReadyToComplete=true
 			res.NextAction = "ready_to_complete"
 			res.NextQuestionIndex = qIdx
 			res.NextQuestion = nil
@@ -815,6 +830,7 @@ func (s *Store) RespondInterview(id, answer, responseMode string, durationSecond
 	s.interviews[idx] = sess
 	res.Interview = sess
 	if err := s.persistLocked(); err != nil {
+		s.interviews[idx]=prior
 		return RespondResult{}, err
 	}
 	return res, nil
@@ -822,7 +838,7 @@ func (s *Store) RespondInterview(id, answer, responseMode string, durationSecond
 
 // CompleteInterview finalizes an interview session and persists a CandidateRecord.
 // Returns (session, candidate, evaluation, alreadyCompleted, err).
-func (s *Store) CompleteInterview(id, integrityNote string, fallbackTurns []models.TranscriptTurn) (models.InterviewSession, models.CandidateRecord, models.FinalInterviewEvaluation, bool, error) {
+func (s *Store) CompleteInterview(id, integrityNote string, fallbackTurns []models.TranscriptTurn, requireReady ...bool) (models.InterviewSession, models.CandidateRecord, models.FinalInterviewEvaluation, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -855,6 +871,7 @@ func (s *Store) CompleteInterview(id, integrityNote string, fallbackTurns []mode
 		}
 	}
 
+	if len(requireReady)>0&&requireReady[0]&&!sess.ReadyToComplete{return models.InterviewSession{},models.CandidateRecord{},models.FinalInterviewEvaluation{},false,ErrInterviewNotReady}
 	if len(sess.Turns) == 0 && len(fallbackTurns) > 0 {
 		sess.Turns = append(sess.Turns, fallbackTurns...)
 	}
@@ -902,9 +919,12 @@ func (s *Store) CompleteInterview(id, integrityNote string, fallbackTurns []mode
 	sess.CandidateRecordID = cand.ID
 	sess.ActiveFollowUp = nil
 
+	previousSession:=s.interviews[idx]
+	previousCandidates:=append([]models.CandidateRecord(nil),s.candidates...)
 	s.interviews[idx] = sess
 	if existingIndex >= 0 { s.candidates[existingIndex] = cand } else { s.candidates = append([]models.CandidateRecord{cand}, s.candidates...) }
 	if err := s.persistLocked(); err != nil {
+		s.interviews[idx]=previousSession;s.candidates=previousCandidates
 		return models.InterviewSession{}, models.CandidateRecord{}, models.FinalInterviewEvaluation{}, false, err
 	}
 	return sess, cand, eval, false, nil
