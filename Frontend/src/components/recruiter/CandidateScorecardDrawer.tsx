@@ -418,8 +418,8 @@ export function CandidateScorecardDrawer({
               {tab==='profile' && <>
               <dl className="candidate-review-metrics">
                 <div><dt>Applications</dt><dd>{related.length}</dd></div>
-                <div><dt>Completed interviews</dt><dd>{related.filter(a=>Boolean(a.interviewedAt)).length}</dd></div>
-                <div><dt>Upcoming</dt><dd>{related.filter(a=>a.interviewSchedule&&!a.interviewedAt&&a.status!=='Rejected'&&Date.parse(a.interviewSchedule.startsAt)>Date.now()).length}</dd></div>
+                <div><dt>Completed interviews</dt><dd>{related.reduce((n,a)=>n+(a.previousRounds?.length||0)+Number(Boolean(a.interviewedAt)),0)}</dd></div>
+                <div><dt>Upcoming</dt><dd>{related.filter(a=>a.interviewSchedule&&!a.interviewedAt&&a.status!=='Rejected'&&a.status!=='Hired'&&Date.parse(a.interviewSchedule.startsAt)>Date.now()).length}</dd></div>
               </dl>
               <section className="career-review-panel">
                 <h3>Professional profile</h3>
@@ -558,6 +558,7 @@ export function CandidateScorecardDrawer({
                 {related.filter(a=>a.interviewedAt||a.interviewSchedule).map(a=><button type="button" key={a.id} aria-current={a.id===candidate.id?'true':undefined} onClick={()=>onSelectApplication(a.id)}><span><strong>{a.roleTitle}</strong><small>{a.interviewedAt?'Completed '+new Date(a.interviewedAt).toLocaleString('en-GB'):a.interviewSchedule?'Scheduled '+new Date(a.interviewSchedule.startsAt).toLocaleString('en-GB'):'Not scheduled'}</small></span><span>{a.interviewedAt?a.overallScore+'%':a.status==='Rejected'?'Rejected':'Scheduled'}</span></button>)}
                 {!related.some(a=>a.interviewedAt||a.interviewSchedule)&&<p className="career-empty">No interviews have been scheduled or completed.</p>}
               </div></section>
+              {(candidate.previousRounds||[]).map(round=><details key={round.round} className="career-review-panel"><summary className="cursor-pointer"><strong>Round {round.round} · {round.overallScore}%</strong> <span className="career-empty">{new Date(round.completedAt).toLocaleString()}</span></summary><p className="mt-3">{round.summary}</p><dl className="candidate-review-dates">{COMPETENCY_META.map(meta=><div key={meta.key}><dt>{meta.label}</dt><dd>{round.scores[meta.key]}%</dd></div>)}</dl>{round.transcript?.map((turn,i)=><article className="mt-3 border-t pt-3 space-y-2" key={turn.id}><strong>Turn {i+1} · {turn.turnScore}%</strong><p>{turn.question}</p><p>{turn.candidateAnswer}</p><AudioPreviewButton active={playingTurnId===turn.id} label="Play Turn (TTS)" activeLabel="Stop Audio" onClick={()=>handlePlayTurn(turn)}/></article>)}</details>)}
               {/* Full Q&A Transcript with TTS Replay */}
               <div className="surface-card rounded-3xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -567,7 +568,7 @@ export function CandidateScorecardDrawer({
                         className="h-4 w-4 text-[#aa2630]"
                         aria-hidden="true"
                       />
-                      Interview transcript ({candidate.transcript.length}{' '}
+                      Round {candidate.interviewRound||1} transcript ({candidate.transcript.length}{' '}
                       {candidate.transcript.length === 1 ? 'Turn' : 'Turns'})
                     </h3>
                     <p className="text-xs text-[#705b5d]">

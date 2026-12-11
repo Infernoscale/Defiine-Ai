@@ -6,7 +6,7 @@ import type { CandidateRecord, InterviewTemplate } from '../../types/domain';
 interface Props {
   templates: InterviewTemplate[];
   candidates: CandidateRecord[];
-  onSchedule: (id: string, startsAt: string, durationMinutes: number) => Promise<void>;
+  onSchedule: (id: string, startsAt: string, durationMinutes: number,nextRound?:boolean) => Promise<void>;
   preview: boolean;
 }
 
@@ -18,8 +18,10 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
   const [duration, setDuration] = useState('35');
   const [draft, setDraft] = useState<{ name: string; title: string; date: string; time: string; duration: string } | null>(null);
   const role = templates.find(t => t.id === roleId);
-  const eligible = candidates.filter(c => c.roleId === roleId && c.status !== 'Rejected' && c.status !== 'Hired' && !c.interviewedAt);
+  const eligible = candidates.filter(c => c.roleId === roleId && c.status !== 'Rejected' && c.status !== 'Hired');
   const candidate = eligible.find(c => c.id === candidateId);
+  const nextRound=Boolean(candidate?.interviewedAt);
+  const round=(candidate?.interviewRound||1)+(nextRound?1:0);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -29,7 +31,7 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
     const startsAt=new Date(`${date}T${time}`);
     if(!Number.isFinite(startsAt.getTime())||startsAt.getTime()<=Date.now()){setError('Choose a time in the future.');return;}
     setBusy(true);setError('');
-    try{await onSchedule(candidate.id,startsAt.toISOString(),Number(duration));}catch(e){setError(e instanceof Error?e.message:'Unable to schedule interview.');return;}finally{setBusy(false);}
+    try{await onSchedule(candidate.id,startsAt.toISOString(),Number(duration),nextRound);}catch(e){setError(e instanceof Error?e.message:'Unable to schedule interview.');return;}finally{setBusy(false);}
     setDraft({ name: candidate.name, title: role.roleTitle, date, time, duration });
   };
   return <section className="profile-section interview-setup-preview" aria-label="Create video interview">
@@ -42,9 +44,10 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
         <label>Start time (local)<input type="time" name="time" required onInput={()=>setDraft(null)}/></label>
         <label>Duration<SelectDropdown ariaLabel="Duration" value={duration} onChange={v=>{setDuration(v);setDraft(null);}} options={['20','35','45','60'].map(v=>({value:v,label:v+' minutes'}))}/></label>
         <label>Interview format<input readOnly value="AI-led video call" /></label>
+        {candidate&&<label>Interview round<input readOnly value={'Round '+round+(nextRound?' · New round':candidate.interviewSchedule?' · Reschedule':'')}/></label>}
       </div>
-      <div className="interview-setup-details"><CalendarClock size={18} aria-hidden="true"/><div><strong>Candidate room</strong><p>Camera and microphone check, fullscreen entry, interview prompts and attention warnings. The real agent and session service are connected separately.</p></div></div>
-      <div className="profile-actions"><button className="hero-cta hero-cta-primary" type="submit" disabled={!candidate||busy}>{busy?"Scheduling…":"Schedule interview"}</button></div>
+      <div className="interview-setup-details"><CalendarClock size={18} aria-hidden="true"/><div><strong>Candidate room</strong><p>Camera and microphone check, fullscreen entry, interview prompts and attention warnings. Completed rounds are retained when another round is scheduled.</p></div></div>
+      <div className="profile-actions"><button className="hero-cta hero-cta-primary" type="submit" disabled={!candidate||busy}>{busy?"Scheduling…":nextRound?"Schedule next round":"Schedule interview"}</button></div>
     </form>
     {error&&<p className="profile-error" role="alert">{error}</p>}
     {draft&&<section aria-live="polite" className="interview-invitation-draft"><h3>Interview scheduled</h3><p><strong>{draft.name}</strong> · {draft.title}</p><p>{draft.date} at {draft.time} · {draft.duration} minutes · Video interview</p><p className="profile-muted">{preview?"Saved to the shared demo. No email sent.":"In-app invitation saved. Email delivery is not configured for interview invitations."}</p></section>}

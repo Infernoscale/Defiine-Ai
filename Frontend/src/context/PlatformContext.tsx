@@ -77,7 +77,7 @@ interface PlatformContextValue {
   requisitions: RequisitionSummary[];
   backendStatus: BackendStatus;
   refreshFromBackend: () => Promise<void>;
-  scheduleInterview: (candidateId: string, startsAt: string, durationMinutes: number) => Promise<void>;
+  scheduleInterview: (candidateId: string, startsAt: string, durationMinutes: number, nextRound?:boolean) => Promise<void>;
   applyForJob: (job: InterviewTemplate, user: AuthUser) => Promise<CandidateRecord>;
   ingestCandidateRecord: (record: CandidateRecord) => void;
   completeInterview: (input: CompleteInterviewInput) => CandidateRecord;
@@ -255,11 +255,19 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     return () => { window.removeEventListener('storage',sync); window.removeEventListener('focus',focus); };
   },[authToken,refreshFromBackend]);
 
-  const scheduleInterview = useCallback(async (candidateId: string, startsAt: string, durationMinutes: number) => {
+  const scheduleInterview = useCallback(async (candidateId: string, startsAt: string, durationMinutes: number,nextRound=false) => {
     if (!authToken || authRole !== 'recruiter') throw new Error('Recruiter account required.');
     const interviewSchedule = {startsAt,durationMinutes};
-    const saved = isPreview() ? null : (await scheduleCandidateInterview(authToken,candidateId,interviewSchedule)).candidate;
-    setState(prev=>({...prev,candidates:prev.candidates.map(c=>c.id===candidateId ? (saved ?? {...c,interviewSchedule}) : c)}));
+    const account=liveAccount.current;
+    const saved = isPreview() ? null : (await scheduleCandidateInterview(authToken,candidateId,{...interviewSchedule,nextRound})).candidate;
+    if(liveAccount.current!==account)throw new Error('Your account changed. Sign in again.');
+    setState(prev=>({...prev,candidates:prev.candidates.map(c=>{
+      if(c.id!==candidateId)return c;if(saved)return saved;
+      const round=c.interviewRound||1;
+      const previousRounds=nextRound&&c.interviewedAt?[...(c.previousRounds||[]),{round,schedule:c.interviewSchedule,completedAt:c.interviewedAt,overallScore:c.overallScore,scores:c.scores,summary:c.summary,strengths:c.strengths,improvements:c.improvements,integrityNote:c.integrityNote,transcript:c.transcript}]:c.previousRounds;
+      const interviewRound=nextRound?round+1:round;
+      return {...c,...(nextRound?{interviewedAt:undefined,overallScore:0,scores:{technical:0,communication:0,problemSolving:0,roleAlignment:0},summary:'Next interview round scheduled.',strengths:[],improvements:[],integrityNote:'',transcript:[],isNewSubmission:false}:{}),interviewSchedule,interviewRound,previousRounds,events:[...(c.events?.length?c.events:[{kind:'applied' as const,at:c.appliedAt}]),{kind:!nextRound&&c.interviewSchedule?'rescheduled' as const:'scheduled' as const,at:new Date().toISOString(),startsAt,round:interviewRound}]};
+    })}));
   },[authRole,authToken]);
   const applyForJob = useCallback(async (job: InterviewTemplate, user: AuthUser) => {
     if (!authToken || user.role !== 'candidate') throw new Error('Sign in as a candidate to apply.');

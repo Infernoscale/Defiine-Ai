@@ -32,9 +32,13 @@ export type CandidateStatus =
 
 export interface InterviewSchedule { startsAt: string; durationMinutes: number }
 
-export interface ApplicationEvent { kind:'applied'|'scheduled'|'rescheduled'|'completed'|'status'; at:string; status?:CandidateStatus; startsAt?:string }
+export interface InterviewRoundResult {round:number;schedule?:InterviewSchedule;completedAt:string;overallScore:number;scores:CompetencyScores;summary?:string;strengths?:string[];improvements?:string[];integrityNote?:string;transcript?:TranscriptTurn[]}
+
+export interface ApplicationEvent { round?:number; kind:'applied'|'scheduled'|'rescheduled'|'completed'|'status'; at:string; status?:CandidateStatus; startsAt?:string }
 
 export interface CandidateRecord {
+  interviewRound?:number;
+  previousRounds?:InterviewRoundResult[];
   events?: ApplicationEvent[];
   applicantId?: string;
   hiringOwnerId?: string;
@@ -170,6 +174,8 @@ export interface AuthResponse {
 }
 
 export interface InterviewSession {
+  round?:number;
+  applicationId?:string;
   readyToComplete?:boolean;
   id: string;
   userId?: string;

@@ -158,9 +158,9 @@ export function CandidateDashboardPage() {
 
   const hasApplied = (id: string) => appliedJobs.some(job => job.id === id);
   const upcomingJobs = appliedJobs.filter(job => { const record = myRecords.find(r => r.roleId === job.id); return !!record?.interviewSchedule && !record.interviewedAt && record.status !== 'Rejected' && record.status !== 'Hired'; });
-  const completedRecords = myRecords.filter(r => Boolean(r.interviewedAt));
+  const completedRecords = myRecords.flatMap(r=>[...(r.previousRounds||[]).map(round=>({id:r.id+':'+round.round,roleTitle:r.roleTitle,round:round.round,overallScore:round.overallScore,completedAt:round.completedAt,summary:round.summary||'Interview completed.'})),...(r.interviewedAt?[{id:r.id+':'+(r.interviewRound||1),roleTitle:r.roleTitle,round:r.interviewRound||1,overallScore:r.overallScore,completedAt:r.interviewedAt,summary:r.summary}]:[])]).sort((a,b)=>b.completedAt.localeCompare(a.completedAt));
   const kpis = useMemo(() => {
-    const completed = myRecords.filter((c) => c.overallScore > 0);
+    const completed = completedRecords;
     const avgScore =
       completed.length > 0
         ? Math.round(
@@ -173,7 +173,7 @@ export function CandidateDashboardPage() {
       completed: completed.length,
       avgScore,
     };
-  }, [appliedJobs.length, upcomingJobs.length, myRecords]);
+  }, [appliedJobs.length, upcomingJobs.length, completedRecords]);
 
   const handleApplyJob = async (job: InterviewTemplate) => {
     if (hasApplied(job.id) || !user || applyBusy) return;
@@ -856,7 +856,6 @@ export function CandidateDashboardPage() {
                 <div className="space-y-3">
                   {upcomingJobs.map((job) => {
                     const rec = myRecords.find((r) => r.roleId === job.id);
-                    const score = rec?.overallScore ?? 0;
                     const statusLabel = rec?.status ?? 'Invited';
                     return (
                       <div
@@ -871,7 +870,7 @@ export function CandidateDashboardPage() {
                             {job.department} · AI Interview
                           </p>
                           <p className="text-xs font-medium text-[#514042]">
-                            Resume Score: {score > 0 ? `${score}%` : 'Pending'}
+                            Round {rec?.interviewRound||1}
                           </p>
                         </div>
 
@@ -922,12 +921,13 @@ export function CandidateDashboardPage() {
                     >
                       <div className="flex items-center justify-between">
                         <h3 className="font-display text-base font-bold text-[#281a1c]">
-                          {rec.roleTitle}
+                          {rec.roleTitle} · Round {rec.round}
                         </h3>
                         <span className="font-display text-sm font-bold text-[#aa2630]">
                           {rec.overallScore}%
                         </span>
                       </div>
+                      <p className="text-xs text-[#705b5d]">{new Date(rec.completedAt).toLocaleString()}</p>
                       <p className="text-xs text-[#514042]">{rec.summary}</p>
                     </div>
                   ))}

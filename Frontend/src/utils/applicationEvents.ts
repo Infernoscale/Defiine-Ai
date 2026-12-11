@@ -13,9 +13,9 @@ export function applicationEvents(record:CandidateRecord):ApplicationEvent[]{
 export function applicationEventLabel(event:ApplicationEvent):string{
  switch(event.kind){
   case 'applied':return 'Application submitted';
-  case 'scheduled':return 'Interview scheduled';
-  case 'rescheduled':return 'Interview rescheduled';
-  case 'completed':return 'Interview completed';
+  case 'scheduled':return event.round?'Round '+event.round+' scheduled':'Interview scheduled';
+  case 'rescheduled':return event.round?'Round '+event.round+' rescheduled':'Interview rescheduled';
+  case 'completed':return event.round?'Round '+event.round+' completed':'Interview completed';
   case 'status':return event.status||'Application updated';
  }
 }
