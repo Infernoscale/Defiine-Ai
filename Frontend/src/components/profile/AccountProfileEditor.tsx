@@ -13,6 +13,8 @@ import { emptyCandidate, emptyCompany, emptyResult, newDegree, formatBytes, form
 import './profile.css';
 import './profile-identity.css';
 import candidatePlaceholder from '../../assets/editorial/lobby-voice-portrait.webp';
+import candidateSetupArt from '../../assets/editorial/signup-candidate.webp';
+import recruiterSetupArt from '../../assets/editorial/signup-hiring.webp';
 import { CoverField, ProfileImageDialog, ProfileMediaDialog, defaultCover, useProfileImage } from './ProfileCover';
 
 const sampleCandidate = (): CandidateDetails => ({
@@ -400,7 +402,10 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
       ><span className="settings-icon"><Icon size={19} aria-hidden="true"/></span><span>{label}</span></button>)}
     </nav>
     <aside className="setup-progress-panel"><div className="setup-progress-title"><strong>Setup progress</strong><span>Step {step + 1} of {steps.length}</span></div><progress value={step + 1} max={steps.length} aria-label="Current setup step"/><p>Move between the steps you have reached. You can return to Settings later.</p><div className="setup-account"><span className="profile-logo-preview">{user.name.charAt(0).toUpperCase()}</span><div><strong>{user.name}</strong><small>{user.email}</small></div></div><dl><div><dt>{isCandidate ? 'Résumé' : 'Company logo'}</dt><dd>{(isCandidate ? profile.resume : profile.logo) ? 'Uploaded' : 'Not uploaded'}</dd></div>{isCandidate && <div><dt>Profile photo</dt><dd>{profile.photo ? 'Uploaded' : 'Optional'}</dd></div>}</dl></aside></div>
-    <div className="profile-settings-panel">{editor}</div>
+    <div className="profile-settings-panel setup-illustrated-panel">
+      <div className="setup-row-banner" aria-hidden="true"><img src={isCandidate?candidateSetupArt:recruiterSetupArt} alt="" decoding="async"/></div>
+      {editor}
+    </div>
   </div>;
 }
 
