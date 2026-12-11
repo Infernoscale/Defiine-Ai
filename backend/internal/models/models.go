@@ -133,6 +133,8 @@ type User struct {
 
 // StoredUser wraps User with passwordHash persisted only in store.json (never API JSON).
 type StoredUser struct {
+ SavedJobIDs []string `json:"savedJobIds,omitempty"`
+ RecentJobIDs []string `json:"recentJobIds,omitempty"`
 	ID           string `json:"id"`
 	Name         string `json:"name"`
 	Email        string `json:"email"`
