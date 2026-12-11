@@ -98,7 +98,7 @@ func (s *Server) handleCreateInterview(w http.ResponseWriter, r *http.Request) {
 	var currentQ *models.InterviewQuestion
 	if !sess.ReadyToComplete && sess.CurrentQuestionIndex>=0 && sess.CurrentQuestionIndex<len(tpl.Questions) {
 		q := tpl.Questions[sess.CurrentQuestionIndex]
-		if sess.ActiveFollowUp!=nil{q.Prompt=candidateFollowUpPrompt(sess.ActiveFollowUp.Prompt)}
+		if sess.ActiveFollowUp!=nil{q.Prompt=sess.ActiveFollowUp.Prompt;if ac.user!=nil&&ac.user.Role=="candidate"{q.Prompt=redactPrivateSignal(q.Prompt,sess.ActiveFollowUp.Reason)}}
 		currentQ = &q
 	}
 
@@ -114,17 +114,29 @@ func (s *Server) handleCreateInterview(w http.ResponseWriter, r *http.Request) {
 }
 
 func safeQuestion(q *models.InterviewQuestion)*models.InterviewQuestion {if q==nil{return nil};copy:=*q;copy.ExpectedSignals=nil;return &copy}
-func candidateFollowUpPrompt(prompt string) string {
- if strings.HasPrefix(prompt,"Follow-Up: You touched on useful context—could you go one level deeper on ") {
-  return "Follow-Up: Could you explain your approach in greater depth, including your reasoning, tradeoffs, and verification?"
+// API projection only: redact private rubric evidence explicitly identified by
+// the existing engine. Do not generate replacement questions or mutate sessions.
+func redactPrivateSignal(prompt,reason string) string {
+ const prefix="Probe missing rubric signal: "
+ if strings.HasPrefix(reason,prefix) {
+  signal:=strings.TrimSpace(strings.TrimPrefix(reason,prefix))
+  if signal!="" {return strings.ReplaceAll(prompt,signal,"[private criterion]")}
  }
  return prompt
 }
+func safeTurn(turn models.TranscriptTurn)models.TranscriptTurn{
+ if turn.IsFollowUp{turn.Question=redactPrivateSignal(turn.Question,turn.FollowUpReason)}
+ turn.RubricSignal="";turn.FollowUpReason=""
+ return turn
+}
+func safeFollowUp(f *models.ActiveFollowUp)*models.ActiveFollowUp{
+ if f==nil{return nil};copy:=*f;copy.Prompt=redactPrivateSignal(copy.Prompt,copy.Reason);copy.Reason="";return &copy
+}
 func safeSession(sess models.InterviewSession)models.InterviewSession {
  turns:=append([]models.TranscriptTurn(nil),sess.Turns...)
- for i:=range turns{turns[i].RubricSignal="";turns[i].FollowUpReason="";if turns[i].IsFollowUp{turns[i].Question=candidateFollowUpPrompt(turns[i].Question)}}
+ for i:=range turns{turns[i]=safeTurn(turns[i])}
  sess.Turns=turns
- if sess.ActiveFollowUp!=nil{copy:=*sess.ActiveFollowUp;copy.Reason="";copy.Prompt=candidateFollowUpPrompt(copy.Prompt);sess.ActiveFollowUp=&copy}
+ sess.ActiveFollowUp=safeFollowUp(sess.ActiveFollowUp)
  return sess
 }
 func (s *Server) ownsInterview(w http.ResponseWriter,r *http.Request,ac authContext,id string)bool{
@@ -203,7 +215,7 @@ func (s *Server) handleRespondInterview(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if ac.user!=nil&&ac.user.Role=="candidate"{res.Interview=safeSession(res.Interview);res.Turn.RubricSignal="";res.Turn.FollowUpReason="";res.Evaluation=models.TurnEvaluation{TurnScore:res.Turn.TurnScore};res.NextQuestion=safeQuestion(res.NextQuestion);if res.FollowUp!=nil{copy:=*res.FollowUp;copy.Reason="";res.FollowUp=&copy}}
+	if ac.user!=nil&&ac.user.Role=="candidate"{res.Interview=safeSession(res.Interview);res.Turn=safeTurn(res.Turn);res.Evaluation=models.TurnEvaluation{TurnScore:res.Turn.TurnScore};res.NextQuestion=safeQuestion(res.NextQuestion);res.FollowUp=safeFollowUp(res.FollowUp)}
  writeJSON(w, http.StatusOK, res)
 }
 

@@ -238,7 +238,7 @@ func GenerateAdaptiveFollowUp(
 	if primaryGap != "" {
 		return FollowUpDecision{
 			ShouldFollowUp: true,
-			Prompt:         fmt.Sprintf("Follow-Up: Could you explain your approach in greater depth, specifically addressing %s?", angle),
+			Prompt:         fmt.Sprintf("Follow-Up: You touched on useful context—could you go one level deeper on %s, specifically addressing %s?", primaryGap, angle),
 			Reason:         "Probe missing rubric signal: " + primaryGap,
 		}
 	}
