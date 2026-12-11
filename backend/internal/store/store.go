@@ -973,7 +973,12 @@ func (s *Store) ListCandidates(roleID, status, q string, owner ...string) []mode
 }
 
 // UpdateCandidate patches status and/or recruiterNotes on a CandidateRecord.
-func (s *Store) UpdateCandidate(id string, status *string, recruiterNotes *string, owner ...string) (models.CandidateRecord, error) {
+func (s *Store) UpdateCandidate(id string,status *string,recruiterNotes *string,owner ...string)(models.CandidateRecord,error){
+ updated,_,err:=s.UpdateCandidateWithChange(id,status,recruiterNotes,owner...)
+ return updated,err
+}
+
+func (s *Store) UpdateCandidateWithChange(id string, status *string, recruiterNotes *string, owner ...string) (models.CandidateRecord, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -981,7 +986,7 @@ func (s *Store) UpdateCandidate(id string, status *string, recruiterNotes *strin
 		if s.candidates[i].ID == id && (len(owner)==0 || s.candidates[i].HiringOwnerID==owner[0]) {
 			prior := s.candidates[i]
 			if status != nil && *status!=prior.Status {
-				if *status=="AI Interviewed" && prior.InterviewedAt=="" {return models.CandidateRecord{},ErrInterviewNotReady}
+				if *status=="AI Interviewed" && prior.InterviewedAt=="" {return models.CandidateRecord{},false,ErrInterviewNotReady}
 				s.candidates[i].Events=appendApplicationEvent(prior,models.ApplicationEvent{Kind:"status",At:time.Now().UTC().Format(time.RFC3339),Status:*status})
 				s.candidates[i].Status = *status
 			}
@@ -991,12 +996,12 @@ func (s *Store) UpdateCandidate(id string, status *string, recruiterNotes *strin
 			updated := s.candidates[i]
 			if err := s.persistLocked(); err != nil {
 				s.candidates[i] = prior
-				return models.CandidateRecord{}, err
+				return models.CandidateRecord{}, false, err
 			}
-			return updated, nil
+			return updated, updated.Status!=prior.Status, nil
 		}
 	}
-	return models.CandidateRecord{}, ErrNotFound
+	return models.CandidateRecord{}, false, ErrNotFound
 }
 
 // CreateScorecard creates and prepends a new CandidateRecord directly from CompleteInterviewInput.

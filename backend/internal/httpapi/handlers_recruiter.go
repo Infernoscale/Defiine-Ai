@@ -154,7 +154,7 @@ func (s *Server) handlePatchCandidate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_status", "Invalid candidate status.")
 		return
 	}
-	updated, err := s.store.UpdateCandidate(id, body.Status, body.RecruiterNotes, s.hiringScope(r)...)
+	updated, changed, err := s.store.UpdateCandidateWithChange(id, body.Status, body.RecruiterNotes, s.hiringScope(r)...)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "candidate_not_found", "Candidate not found.")
@@ -164,7 +164,16 @@ func (s *Server) handlePatchCandidate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "candidate_patch_failed", "Failed to update candidate.")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"candidate": updated})
+	delivery:="not_needed"
+ if changed {
+  if recruiter:=s.resolveAuth(r).user;recruiter!=nil{
+   delivery="unavailable"
+   if applicant,ok:=s.store.CareerProfileApplicant(recruiter.ID,updated.ID);ok{
+    delivery=s.sendApplicationNotice(r,applicant.Email,updated.RoleTitle,updated.Status)
+   }
+  }
+ }
+ writeJSON(w, http.StatusOK, map[string]any{"candidate": updated,"emailDelivery":delivery})
 }
 
 func (s *Server) handleListScorecards(w http.ResponseWriter, r *http.Request) {
