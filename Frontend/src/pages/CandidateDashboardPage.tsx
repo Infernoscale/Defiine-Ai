@@ -32,6 +32,8 @@ import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import type { InterviewTemplate, TranscriptTurn } from '../types/domain';
 import {jobPostingState,safeJobLink} from '../utils/jobPosting';
+import { BrowseJobs } from '../components/dashboard/BrowseJobs';
+import { ApplicationReview } from '../components/dashboard/ApplicationReview';
 
 type CandidateTab =
   | 'dashboard'
@@ -102,7 +104,9 @@ export function CandidateDashboardPage() {
   },[activeTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showAllJobs, setShowAllJobs] = useState(false);
+  const [reviewJob,setReviewJob]=useState<InterviewTemplate|null>(null);
+  const [applyBusy,setApplyBusy]=useState(false);
+  const [applyError,setApplyError]=useState('');
   const [selectedJob, setSelectedJob] = useState<InterviewTemplate | null>(null);
   const [appliedRoleIds, setAppliedRoleIds] = useState<string[]>([]);
   const [appliedDates, setAppliedDates] = useState<Record<string, string>>({});
@@ -170,9 +174,11 @@ export function CandidateDashboardPage() {
   }, [appliedJobs.length, upcomingJobs.length, myRecords]);
 
   const handleApplyJob = async (job: InterviewTemplate) => {
-    if (hasApplied(job.id) || !user) { setSelectedJob(null); return; }
-    if(jobPostingState(job)!=='active'){setApplyToast('This posting is not accepting applications.');return;}
-    try { await applyForJob(job, user); } catch (error) { setApplyToast(error instanceof Error ? error.message : "Could not submit the application."); return; }
+    if (hasApplied(job.id) || !user || applyBusy) return;
+    setApplyError('');
+    if(jobPostingState(job)!=='active'){setApplyError('This posting is not accepting applications.');return;}
+    setApplyBusy(true);
+    try { await applyForJob(job, user); } catch (error) { setApplyError(error instanceof Error ? error.message : "Could not submit the application."); return; } finally{setApplyBusy(false);}
     if (!appliedRoleIds.includes(job.id)) {
       setAppliedRoleIds((prev) => [...prev, job.id]);
       const now = new Date();
@@ -181,7 +187,7 @@ export function CandidateDashboardPage() {
       ).padStart(2, '0')}/${now.getFullYear()}`;
       setAppliedDates((prev) => ({ ...prev, [job.id]: formatted }));
     }
-    setSelectedJob(null);
+    setSelectedJob(null);setReviewJob(null);setActiveTab('applied');
     setApplyToast(`Application submitted for "${job.roleTitle}".`);
     setTimeout(() => setApplyToast(null), 3500);
   };
@@ -274,7 +280,7 @@ export function CandidateDashboardPage() {
 
   const displayName = user?.name || 'Candidate';
   const avatarInitial = displayName.charAt(0).toUpperCase();
-  const visibleJobs = showAllJobs ? filteredJobs : filteredJobs.slice(0, 3);
+
 
   const renderSidebarContent = () => (
     <div className="workspace-sidebar flex h-full flex-col justify-between px-4 py-6">
@@ -395,7 +401,9 @@ export function CandidateDashboardPage() {
             </div>
           )}
 
-          {activeInterviewJob ? (
+          {activeTab==='settings'&&reviewJob&&<div className="application-resume-banner"><span>Application in progress · {reviewJob.roleTitle}</span><button type="button" className="hero-cta hero-cta-primary" onClick={()=>setActiveTab('browse')}>Continue application</button></div>}
+          {reviewJob&&activeTab==='browse'?<ApplicationReview job={templates.find(t=>t.id===reviewJob.id)||reviewJob} name={user?.name||''} email={user?.email||''} busy={applyBusy} error={applyError} onBack={()=>{setReviewJob(null);setApplyError('');}} onEdit={section=>{setSettingsSection(section);setActiveTab('settings');}} onSubmit={()=>void handleApplyJob(templates.find(t=>t.id===reviewJob.id)||reviewJob)}/>:
+          activeInterviewJob ? (
             <div className="space-y-6 max-w-3xl">
               <button
                 type="button"
@@ -482,7 +490,7 @@ export function CandidateDashboardPage() {
                 </div>
               </form>
             </div>
-          ) : selectedJob ? (
+          ) : selectedJob && activeTab==='applied' ? (
             <div className="space-y-6">
               <button
                 type="button"
@@ -508,7 +516,7 @@ export function CandidateDashboardPage() {
                   variant={hasApplied(selectedJob.id) ? 'secondary' : 'primary'}
                   size="sm"
                   disabled={hasApplied(selectedJob.id)||jobPostingState(selectedJob)!=='active'}
-                  onClick={() => handleApplyJob(selectedJob)}
+                  onClick={() => {setReviewJob(selectedJob);setApplyError('');setActiveTab('browse');}}
                 >
                   {hasApplied(selectedJob.id) ? 'Applied ✓' : jobPostingState(selectedJob)==='active'?'Apply Now':'Applications closed'}
                 </GradientButton>
@@ -693,7 +701,7 @@ export function CandidateDashboardPage() {
                       size="sm"
                       className="w-full"
                       disabled={hasApplied(selectedJob.id)||jobPostingState(selectedJob)!=='active'}
-                  onClick={() => handleApplyJob(selectedJob)}
+                  onClick={() => {setReviewJob(selectedJob);setApplyError('');setActiveTab('browse');}}
                     >
                       {hasApplied(selectedJob.id)
                         ? 'Applied ✓'
@@ -709,7 +717,7 @@ export function CandidateDashboardPage() {
                 <header className="workspace-page-heading"><div><h1>Dashboard</h1><p>Explore opportunities, track your applications, and prepare for upcoming interviews.</p></div></header>
                 <WorkspaceOverview
                   featured={[
-                    { id:'browse', title:'Browse jobs', metric:templates.filter(job => job.openPositions > 0).length, detail:'Open roles you can explore.', overview: appliedJobs.length ? `${appliedJobs.length} roles applied to` : 'Start with an open role that fits your skills.', action:'Find jobs', image:overviewIllustration, onOpen:() => setActiveTab('browse') },
+                    { id:'browse', title:'Browse jobs', metric:templates.filter(job => jobPostingState(job)==='active').length, detail:'Open roles you can explore.', overview: appliedJobs.length ? `${appliedJobs.length} roles applied to` : 'Start with an open role that fits your skills.', action:'Find jobs', image:overviewIllustration, onOpen:() => setActiveTab('browse') },
                     { id:'applied', title:'Applications', metric:kpis.applications, detail:myRecords[0] ? 'Latest: ' + myRecords[0].roleTitle : 'Track your submitted applications here.', overview: `${myRecords.filter(record => record.status === 'Shortlisted' || record.status === 'Advanced').length} progressed to the next stage`, action:'View applications', onOpen:() => setActiveTab('applied') },
                     { id:'upcoming', title:'Upcoming interviews', metric:kpis.invites, detail:kpis.invites ? `${kpis.invites} upcoming interview${kpis.invites === 1 ? '' : 's'} to prepare for.` : 'No upcoming interviews scheduled.', overview: upcomingJobs[0] ? `Upcoming: ${upcomingJobs[0].roleTitle}` : 'New invitations appear here.', action:'View schedule', onOpen:() => setActiveTab('upcoming') },
                   ]}
@@ -722,100 +730,7 @@ export function CandidateDashboardPage() {
                   ]}
                 />
               </section>}
-              {activeTab === 'browse' && (
-            <div className="space-y-6">
-              <header className="workspace-page-heading"><div><h1>Browse jobs</h1><p>Explore open roles and review job details.</p></div></header>
-              {/* Recommended Jobs */}
-              <div className="workspace-jobs-panel">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display text-base font-bold text-[#281a1c]">
-                    Recommended jobs
-                  </h2>
-                  {filteredJobs.length > 3 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAllJobs((prev) => !prev)}
-                      className="text-xs font-semibold text-[#aa2630] hover:underline cursor-pointer"
-                    >
-                      {showAllJobs ? 'Show fewer' : 'See all'}
-                    </button>
-                  )}
-                </div>
-
-                {visibleJobs.length === 0 ? (
-                  <p className="text-sm text-[#705b5d] py-6 text-center">
-                    No open roles match your search yet.
-                  </p>
-                ) : (
-                  <div className="workspace-job-list">
-                    {visibleJobs.map((job) => {
-                      const tags =
-                        (job.requiredSkills ?? []).slice(0, 3);
-                      const salary = formatSalaryRange(job);
-                      const isApplied = hasApplied(job.id);
-                      return (
-                        <div
-                          key={job.id}
-                          className="workspace-job-row"
-                        >
-                          <div className="space-y-2.5">
-                            <div>
-                              <h3 className="font-display text-base font-bold text-[#281a1c]">
-                                {job.roleTitle}
-                              </h3>
-                              <p className="text-xs text-[#705b5d] mt-0.5">
-                                {job.department} · {job.seniority}
-                              </p>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 text-xs text-[#514042]">
-                              <MapPin
-                                className="h-3.5 w-3.5 text-[#705b5d] shrink-0"
-                                aria-hidden="true"
-                              />
-                              <span className="truncate">
-                                {job.location}
-                                {job.workMode ? ` · ${job.workMode}` : ''}
-                              </span>
-                            </div>
-
-                            {salary && (
-                              <p className="text-xs font-semibold text-[#281a1c]">
-                                {salary}
-                              </p>
-                            )}
-
-                            {tags.length > 0 && (
-                              <div className="flex flex-wrap gap-1.5 pt-1">
-                                {tags.map((tag) => (
-                                  <span
-                                    key={tag}
-                                    className="rounded-md border border-[#eee5e2] bg-[#fcf9f7] px-2 py-0.5 text-[11px] font-medium text-[#514042]"
-                                  >
-                                    {tag}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-
-                          <GradientButton
-                            type="button"
-                            variant={isApplied ? 'secondary' : 'primary'}
-                            size="sm"
-                            className="workspace-job-action"
-                            onClick={() => setSelectedJob(job)}
-                          >
-                            {isApplied ? 'Applied ✓' : 'View'}
-                          </GradientButton>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+              {activeTab==='browse'&&<BrowseJobs jobs={filteredJobs} allJobs={templates} token={token||''} userId={user?.id||''} hasApplied={hasApplied} onApply={job=>{setReviewJob(job);setApplyError('');}} formatSalary={formatSalaryRange}/>}
 
           {activeTab === 'applied' && (
             <div className="space-y-5">
@@ -850,7 +765,7 @@ export function CandidateDashboardPage() {
                           <th className="px-6 py-3.5">Job</th>
                           <th className="px-4 py-3.5">Status</th>
                           <th className="px-4 py-3.5">Applied</th>
-                          <th className="px-4 py-3.5">Resume Score</th>
+                          <th className="px-4 py-3.5">Interview score</th>
                           <th className="px-4 py-3.5">Interview</th>
                           <th className="px-6 py-3.5">AI Feedback</th>
                         </tr>

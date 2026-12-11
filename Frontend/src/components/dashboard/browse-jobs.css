@@ -1,0 +1,25 @@
+.browse-jobs,.application-review{display:grid;gap:20px;min-width:0}
+.browse-jobs-tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.browse-jobs-tools label{display:flex;align-items:center;gap:8px;font-size:13px}
+.browse-jobs-tools select{background:var(--ws-surface,#fff);color:inherit;border:1px solid var(--ws-border,#ddd);padding:8px 12px;border-radius:5px}
+.browse-jobs-split{display:grid;grid-template-columns:minmax(0,var(--job-list-width)) 12px minmax(0,1fr);align-items:start;min-width:0}
+.browse-jobs-list,.browse-job-detail{min-width:0;max-height:min(760px,calc(100dvh - 180px));overflow:auto;border:1px solid var(--ws-border,#ddd);border-radius:8px;background:var(--ws-surface,#fff)}
+.browse-jobs-list>header{display:grid;gap:4px;padding:16px;border-bottom:1px solid var(--ws-border,#ddd)}
+.browse-jobs-list small,.browse-job-detail dt{font-size:12px;color:var(--ws-muted,#666)}
+.browse-job-entry{display:flex;gap:8px;padding:14px;border-bottom:1px solid var(--ws-border,#ddd);align-items:flex-start}
+.browse-job-entry:hover,.browse-job-entry[data-selected=true]{background:var(--ws-subtle,#f5f5f5)}
+.browse-job-select{display:grid;gap:7px;text-align:left;flex:1;min-width:0;overflow-wrap:anywhere;color:inherit}
+.browse-job-select strong{font-size:15px}.browse-job-select span{font-size:13px}.browse-job-select small{display:flex;align-items:center;gap:4px}
+.browse-bookmark{padding:7px;color:inherit;flex:none}
+.browse-jobs-divider{height:100%;min-height:60px;display:grid;place-items:center;cursor:col-resize;touch-action:none}
+.browse-jobs-divider i{width:3px;height:42px;background:var(--ws-border,#ccc);border-radius:5px}
+.browse-job-detail{padding:clamp(15px,2.2vw,30px);display:grid;gap:20px}
+.browse-detail-header{display:grid;gap:9px;border-bottom:1px solid var(--ws-border,#ddd);padding-bottom:18px}
+.browse-detail-employer,.browse-detail-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.browse-job-detail h2{font-size:clamp(21px,2.5vw,30px);font-weight:700;line-height:1.15}
+.browse-job-detail h3,.application-review h3{font-size:15px;font-weight:650;margin-bottom:5px}
+.browse-job-detail p,.application-review p{font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.browse-job-detail ul{padding-left:20px;list-style:disc;font-size:14px;line-height:1.7}
+.browse-detail-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.browse-detail-facts dd{font-size:14px;font-weight:550}
+.browse-jobs-empty{padding:20px;font-size:13px}.application-review{max-width:900px}.application-review-rows>div{display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid var(--ws-border,#ddd);padding:14px 4px}.application-review-rows>div:hover{background:var(--ws-subtle,#f5f5f5)}.application-review>.hero-cta{justify-self:start}.application-resume-banner{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid var(--ws-border,#ddd)}.application-review-privacy{color:var(--ws-muted,#666)}
+@media(max-width:800px){.browse-jobs-split{grid-template-columns:1fr;gap:12px}.browse-jobs-divider{display:none}.browse-jobs-list{max-height:340px}.browse-job-detail{max-height:none}}

@@ -433,3 +433,7 @@ export async function fetchRecruiterSharedFile(token: string, applicationId: str
   if(kind==='photo'?!['image/png','image/jpeg'].includes(blob.type):blob.type!=='application/pdf')throw new ApiError(415,'file_type','Unexpected file format.');
   return blob;
 }
+
+export interface JobActivity {saved:string[];recent:string[]}
+export const fetchJobActivity=(token:string,signal:AbortSignal)=>requestJSON<JobActivity>('/api/candidate/job-activity',{token,signal});
+export const updateJobActivity=(token:string,id:string,patch:{saved?:boolean;viewed?:boolean})=>requestJSON<JobActivity>('/api/candidate/job-activity/'+encodeURIComponent(id),{method:'PUT',token,body:JSON.stringify(patch)});
