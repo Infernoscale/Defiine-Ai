@@ -410,7 +410,7 @@ func (s *Store) UpsertOAuthUser(name, email, role string) (string, models.User, 
 }
 
 // UpsertOAuthUserWithProvider signs in an existing user by email or creates a new account from a verified OAuth profile.
-func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string) (string, models.User, error) {
+func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string, identity ...int64) (string, models.User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -436,13 +436,20 @@ func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string) 
 		company = "Define.ai Talent"
 	}
 
-	var found *models.StoredUser
-	for i := range s.users {
-		if strings.EqualFold(s.users[i].Email, cleanEmail) {
-			found = &s.users[i]
-			break
-		}
-	}
+	var githubID int64
+ if cleanProvider=="github"&&len(identity)>0{githubID=identity[0]}
+ var found *models.StoredUser
+ if githubID>0 {
+  for i:=range s.users{if s.users[i].GitHubAccountID==githubID{found=&s.users[i];break}}
+ }
+ if found==nil {
+  for i:=range s.users {
+   if strings.EqualFold(s.users[i].Email,cleanEmail){
+    if githubID>0&&s.users[i].GitHubAccountID>0&&s.users[i].GitHubAccountID!=githubID{return "",models.User{},ErrGitHubLinkConflict}
+    found=&s.users[i];break
+   }
+  }
+ }
 
 	now := time.Now().UTC()
  if loginOnly {if found==nil{return "",models.User{},ErrOAuthAccountMissing};role=found.Role}
@@ -453,6 +460,7 @@ func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string) 
 			return "", models.User{}, err
 		}
 		stored := models.StoredUser{
+ GitHubAccountID:githubID,
 			ID:           auth.GenerateRandomID("usr"),
 			Name:         cleanName,
 			Email:        cleanEmail,
@@ -503,7 +511,8 @@ func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string) 
 		}
 	}
 
-	token, err := s.createSessionLocked(*found, now)
+	if githubID>0{found.GitHubAccountID=githubID}
+ token, err := s.createSessionLocked(*found, now)
 	if err != nil {
 		return "", models.User{}, err
 	}

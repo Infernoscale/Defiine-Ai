@@ -154,6 +154,7 @@ func LoadGoogleOAuthConfig() GoogleOAuthConfig {
 }
 
 type oauthStatePayload struct {
+ LinkSession string `json:"linkSession,omitempty"`
 	Provider string `json:"provider,omitempty"`
 	Role     string `json:"role"`
 	Nonce    string `json:"nonce"`
@@ -164,7 +165,7 @@ func (s *Server) signOAuthState(role string) (string, error) {
 	return s.signOAuthStateForProvider(role, "google")
 }
 
-func (s *Server) signOAuthStateForProvider(role, provider string) (string, error) {
+func (s *Server) signOAuthStateForProvider(role, provider string, linkSession ...string) (string, error) {
 	nonceBytes := make([]byte, 16)
 	if _, err := rand.Read(nonceBytes); err != nil {
 		return "", err
@@ -175,6 +176,7 @@ func (s *Server) signOAuthStateForProvider(role, provider string) (string, error
 		Nonce:    base64.RawURLEncoding.EncodeToString(nonceBytes),
 		Exp:      time.Now().UTC().Add(10 * time.Minute).Unix(),
 	}
+	if len(linkSession)>0{payload.LinkSession=linkSession[0]}
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return "", err
@@ -279,7 +281,7 @@ func (s *Server) handleGoogleOAuthCallback(w http.ResponseWriter, r *http.Reques
 	}
 
 	statePayload, err := s.verifyOAuthState(req.State)
-	if err != nil {
+	if err != nil || statePayload.LinkSession!="" || (statePayload.Provider!=""&&statePayload.Provider!="google") {
 		writeError(w, http.StatusBadRequest, "invalid_oauth_state", "Google sign-in session expired or is invalid. Please try again.")
 		return
 	}

@@ -87,6 +87,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/auth/google/start", s.handleGoogleOAuthStart)
 	s.mux.HandleFunc("POST /api/auth/google/callback", s.handleGoogleOAuthCallback)
 	s.mux.HandleFunc("GET /api/auth/github/start", s.handleGitHubOAuthStart)
+ s.mux.HandleFunc("POST /api/auth/github/link",s.handleGitHubLinkStart)
 	s.mux.HandleFunc("POST /api/auth/github/callback", s.handleGitHubOAuthCallback)
 	s.mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	s.mux.HandleFunc("GET /api/auth/me", s.handleMe)

@@ -400,7 +400,7 @@ func TestGitHubOAuthStartAndCallback(t *testing.T) {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"name":"Dev Candidate","login":"devcand","email":""}`))
+			_, _ = w.Write([]byte(`{"id":12345,"name":"Dev Candidate","login":"devcand","email":""}`))
 		case "/user/emails":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`[{"email":"devcand@example.com","primary":true,"verified":true}]`))
