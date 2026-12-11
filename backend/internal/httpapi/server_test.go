@@ -503,3 +503,18 @@ func TestGitHubOAuthStartAndCallback(t *testing.T) {
 		t.Fatalf("/api/auth/me with github token status = %d", meRes.Code)
 	}
 }
+
+func TestCancelPendingRegistrationEndpoint(t *testing.T) {
+	st,err:=store.New(filepath.Join(t.TempDir(),"cancel.json"),"cancel-test-secret")
+	if err!=nil {t.Fatal(err)}
+	h:=NewServer(st,Config{StrictAuth:true,RequireVerification:true,VerificationMailer:&mockVerificationMailer{}}).Handler()
+	token,u,err:=st.RegisterUser("Pending","cancel-api@example.test","ExamplePassword!","candidate","",true)
+	if err!=nil {t.Fatal(err)}
+	if r:=doJSON(t,h,http.MethodPost,"/api/auth/verification/cancel","",nil);r.Code!=http.StatusUnauthorized {t.Fatalf("anonymous cancel status %d",r.Code)}
+	if r:=doJSON(t,h,http.MethodPost,"/api/auth/verification/cancel",token,nil);r.Code!=http.StatusOK {t.Fatalf("cancel status %d: %s",r.Code,r.Body.String())}
+	if r:=doJSON(t,h,http.MethodGet,"/api/auth/me",token,nil);r.Code!=http.StatusUnauthorized {t.Fatalf("cancelled session status %d",r.Code)}
+	verifiedToken,_,err:=st.RegisterUser("Verified",u.Email,"ExamplePassword!","candidate","",false)
+	if err!=nil {t.Fatal(err)}
+	if r:=doJSON(t,h,http.MethodPost,"/api/auth/verification/cancel",verifiedToken,nil);r.Code!=http.StatusConflict {t.Fatalf("verified cancel status %d",r.Code)}
+	if r:=doJSON(t,h,http.MethodGet,"/api/auth/me",verifiedToken,nil);r.Code!=http.StatusOK {t.Fatalf("verified session status %d",r.Code)}
+}

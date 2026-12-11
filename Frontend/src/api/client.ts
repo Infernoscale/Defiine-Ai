@@ -420,3 +420,5 @@ export const runAgentTurn = (token:string,role:string,turns:{speaker:'agent'|'us
 export function fetchRecruiterCareerProfile(token: string, applicationId: string, signal: AbortSignal) {
   return requestJSON<{ profile: SharedCareerProfile | null }>('/api/recruiter/candidates/' + encodeURIComponent(applicationId) + '/career-profile', { token, signal });
 }
+
+export const cancelPendingRegistration = (token: string) => requestJSON<{ok:boolean}>('/api/auth/verification/cancel', {method:'POST',token,timeoutMs:20000});

@@ -59,14 +59,68 @@ func(s *Store) ConsumeVerification(id,code string,link bool)error {
  return ErrVerificationInvalid
 }
 
-func(s *Store) PurgeExpiredPending()error{
- s.mu.Lock();defer s.mu.Unlock()
- now:=time.Now().Unix();expired:=map[string]bool{};remaining:=make([]models.StoredUser,0,len(s.users))
- for _,u:=range s.users{if u.VerificationPending&&u.VerificationDeadline>0&&u.VerificationDeadline<=now{expired[u.ID]=true}else{remaining=append(remaining,u)}}
- if len(expired)==0{return nil}
- old:=s.users;revoked:=map[string]models.AuthSession{}
- for id,sess:=range s.sessions{if expired[sess.UserID]{revoked[id]=sess;delete(s.sessions,id)}}
- s.users=remaining
- if err:=s.persistLocked();err!=nil{s.users=old;for id,sess:=range revoked{s.sessions[id]=sess};return err}
- return nil
+// ErrRegistrationVerified protects verified accounts from the cancellation path.
+var ErrRegistrationVerified = errors.New("registration is already verified")
+
+// CancelPendingRegistration removes only the authenticated pending account.
+func (s *Store) CancelPendingRegistration(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, u := range s.users {
+		if u.ID != id {
+			continue
+		}
+		if !u.VerificationPending {
+			return ErrRegistrationVerified
+		}
+		return s.removePendingLocked([]models.StoredUser{u})
+	}
+	return ErrNotFound
+}
+
+func (s *Store) PurgeExpiredPending() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now().Unix()
+	expired := make([]models.StoredUser, 0, 99)
+	for _, u := range s.users {
+		if u.VerificationPending && u.VerificationDeadline > 0 && u.VerificationDeadline <= now {
+			expired = append(expired, u)
+		}
+	}
+	// DynamoDB permits at most 100 actions in a transaction, including the snapshot.
+	for len(expired) > 0 {
+		n := len(expired)
+		if n > 99 { n = 99 }
+		if err := s.removePendingLocked(expired[:n]); err != nil { return err }
+		expired = expired[n:]
+	}
+	return nil
+}
+
+func (s *Store) removePendingLocked(removed []models.StoredUser) error {
+	ids := make(map[string]bool, len(removed))
+	for _, u := range removed {
+		if !u.VerificationPending { return ErrRegistrationVerified }
+		ids[u.ID] = true
+	}
+	oldUsers := s.users
+	remaining := make([]models.StoredUser, 0, len(oldUsers))
+	for _, u := range oldUsers {
+		if !ids[u.ID] { remaining = append(remaining, u) }
+	}
+	revoked := make(map[string]models.AuthSession)
+	for id, sess := range s.sessions {
+		if ids[sess.UserID] {
+			revoked[id] = sess
+			delete(s.sessions, id)
+		}
+	}
+	s.users = remaining
+	if err := s.persistPendingRemovalLocked(removed); err != nil {
+		s.users = oldUsers
+		for id, sess := range revoked { s.sessions[id] = sess }
+		return err
+	}
+	return nil
 }

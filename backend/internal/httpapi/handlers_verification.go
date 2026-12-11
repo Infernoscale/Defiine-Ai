@@ -35,3 +35,20 @@ func(s *Server)handleVerifyLink(w http.ResponseWriter,r *http.Request){
  if err:=s.store.ConsumeVerification("",body.Token,true);err!=nil{writeError(w,400,"invalid_verification","This link is expired or has already been used.");return}
  writeJSON(w,200,map[string]bool{"ok":true})
 }
+
+func (s *Server) handleCancelVerification(w http.ResponseWriter, r *http.Request) {
+	u, _, ok := s.requireAuth(w, r)
+	if !ok { return }
+	if err := s.store.CancelPendingRegistration(u.ID); err != nil {
+		switch {
+		case errors.Is(err, store.ErrRegistrationVerified):
+			writeError(w, http.StatusConflict, "already_verified", "Your account is already verified and cannot be cancelled here.")
+		case errors.Is(err, store.ErrNotFound):
+			writeError(w, http.StatusUnauthorized, "unauthorized", "This registration is no longer active.")
+		default:
+			writeError(w, http.StatusServiceUnavailable, "storage_unavailable", "Unable to cancel your registration. Please try again.")
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok":true})
+}

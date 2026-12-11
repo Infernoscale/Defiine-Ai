@@ -89,6 +89,7 @@ func (s *Server) registerRoutes() {
  s.mux.HandleFunc("POST /api/auth/verification/resend",s.handleResendVerification)
  s.mux.HandleFunc("POST /api/auth/verification/otp",s.handleVerifyOTP)
  s.mux.HandleFunc("POST /api/auth/verification/link",s.handleVerifyLink)
+ s.mux.HandleFunc("POST /api/auth/verification/cancel",s.handleCancelVerification)
  s.mux.HandleFunc("POST /api/auth/password-reset/request",s.handlePasswordResetRequest)
  s.mux.HandleFunc("POST /api/auth/password-reset/confirm",s.handlePasswordResetConfirm)
 
