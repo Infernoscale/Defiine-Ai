@@ -32,7 +32,7 @@ import { DeadlineDatePicker } from '../components/ui/DeadlineDatePicker';
 import { SelectDropdown } from '../components/ui/SelectDropdown';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
-import type { CandidateStatus, InterviewTemplate } from '../types/domain';
+import type { CandidateStatus, InterviewTemplate, JobImage } from '../types/domain';
 import { jobPostingState } from '../utils/jobPosting';
 import {JobImageEditor,JobImageThumb,type JobImageChanges} from '../components/dashboard/JobImages';
 import {uploadJobImage,deleteJobImage} from '../api/client';
@@ -352,7 +352,7 @@ export function CompanyDashboardPage() {
       if(Object.keys(remaining).length){
         if(!token||import.meta.env.VITE_APPROVED_PREVIEW==='true')throw new Error('Image uploads require the connected backend.');
         for(const [slot,file] of Object.entries(remaining)){
-          const result=file?await uploadJobImage(token,persisted.id,Number(slot),file):await deleteJobImage(token,persisted.id,Number(slot));
+          const result:{images:JobImage[]}=file?await uploadJobImage(token,persisted.id,Number(slot),file):await deleteJobImage(token,persisted.id,Number(slot));
           persisted={...persisted,images:result.images};setEditingJob(persisted);
           delete remaining[Number(slot)];setImageChanges({...remaining});
         }
