@@ -45,10 +45,15 @@ func TestCandidateApplicationAndSchedule(t *testing.T) {
  if r:=doJSON(t,server,http.MethodPatch,"/api/recruiter/candidates/"+applied.Candidate.ID,otherHR,map[string]string{"recruiterNotes":"not allowed"});r.Code!=404{t.Fatalf("cross-account notes: %d",r.Code)}
  if r:=doJSON(t,server,http.MethodPost,"/api/recruiter/templates",otherHR,job);r.Code!=404{t.Fatalf("cross-account edit: %d",r.Code)}
  if r:=doJSON(t,server,http.MethodPatch,"/api/recruiter/candidates/"+applied.Candidate.ID,hr,map[string]string{"recruiterNotes":"private recruiter note"});r.Code!=200{t.Fatalf("owner notes: %d",r.Code)}
+ if r:=doJSON(t,server,http.MethodPatch,"/api/recruiter/candidates/"+applied.Candidate.ID,hr,map[string]string{"status":"Shortlisted"});r.Code!=200{t.Fatalf("status update: %d",r.Code)}
+ schedule.StartsAt=time.Now().Add(48*time.Hour).UTC().Format(time.RFC3339)
+ if r:=doJSON(t,server,http.MethodPut,route,hr,schedule);r.Code!=200{t.Fatalf("reschedule: %d",r.Code)}
  response=doJSON(t,server,http.MethodGet,"/api/candidate/applications",candidate,nil)
  if strings.Contains(response.Body.String(),"private recruiter note"){t.Fatal("candidate received recruiter notes")}
  var mine struct{Candidates []models.CandidateRecord `json:"candidates"`};if err:=json.Unmarshal(response.Body.Bytes(),&mine);err!=nil{t.Fatal(err)}
  if len(mine.Candidates)!=1||mine.Candidates[0].InterviewSchedule==nil||mine.Candidates[0].InterviewSchedule.DurationMinutes!=35{t.Fatal("shared schedule not returned")}
+ events:=mine.Candidates[0].Events
+ if len(events)!=4||events[0].Kind!="applied"||events[1].Kind!="scheduled"||events[2].Status!="Shortlisted"||events[3].Kind!="rescheduled"||events[3].StartsAt!=schedule.StartsAt {t.Fatalf("unexpected application history: %+v",events)}
  response=doJSON(t,server,http.MethodGet,"/api/candidate/applications",other,nil)
  mine.Candidates=nil;if err:=json.Unmarshal(response.Body.Bytes(),&mine);err!=nil{t.Fatal(err)};if len(mine.Candidates)!=0{t.Fatal("other applicant accessed record")}
 }

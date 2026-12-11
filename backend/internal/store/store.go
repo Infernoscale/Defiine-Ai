@@ -892,10 +892,11 @@ func (s *Store) CompleteInterview(id, integrityNote string, fallbackTurns []mode
  // Reuse the original application record rather than creating a duplicate.
  existingIndex := -1
  for i, application := range s.candidates {
-  if application.RoleID == cand.RoleID && strings.EqualFold(application.Email,cand.Email) {
-   existingIndex=i; cand.ApplicantID=application.ApplicantID; cand.HiringOwnerID=application.HiringOwnerID; cand.ID=application.ID; cand.AppliedAt=application.AppliedAt; cand.InterviewSchedule=application.InterviewSchedule; if application.RecruiterNotes!="" {cand.RecruiterNotes=application.RecruiterNotes}; break
+  if application.RoleID == cand.RoleID && ((sess.UserID!=""&&application.ApplicantID==sess.UserID)||(sess.UserID==""&&strings.EqualFold(application.Email,cand.Email))) {
+   existingIndex=i; cand.Events=appendApplicationEvent(application,models.ApplicationEvent{Kind:"completed",At:now}); cand.ApplicantID=application.ApplicantID; cand.HiringOwnerID=application.HiringOwnerID; cand.ID=application.ID; cand.AppliedAt=application.AppliedAt; cand.InterviewSchedule=application.InterviewSchedule; if application.RecruiterNotes!="" {cand.RecruiterNotes=application.RecruiterNotes}; break
   }
  }
+	if existingIndex<0 {cand.Events=[]models.ApplicationEvent{{Kind:"completed",At:now}}}
 	sess.Status = "completed"
 	sess.CompletedAt = now
 	sess.CandidateRecordID = cand.ID
@@ -944,7 +945,8 @@ func (s *Store) UpdateCandidate(id string, status *string, recruiterNotes *strin
 	for i := range s.candidates {
 		if s.candidates[i].ID == id && (len(owner)==0 || s.candidates[i].HiringOwnerID==owner[0]) {
 			prior := s.candidates[i]
-			if status != nil {
+			if status != nil && *status!=prior.Status {
+				s.candidates[i].Events=appendApplicationEvent(prior,models.ApplicationEvent{Kind:"status",At:time.Now().UTC().Format(time.RFC3339),Status:*status})
 				s.candidates[i].Status = *status
 			}
 			if recruiterNotes != nil {

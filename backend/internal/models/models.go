@@ -29,7 +29,15 @@ type InterviewSchedule struct {
  DurationMinutes int `json:"durationMinutes"`
 }
 
+type ApplicationEvent struct {
+ Kind string `json:"kind"`
+ At string `json:"at"`
+ Status string `json:"status,omitempty"`
+ StartsAt string `json:"startsAt,omitempty"`
+}
+
 type CandidateRecord struct {
+ Events []ApplicationEvent `json:"events,omitempty"`
  ApplicantID string `json:"applicantId,omitempty"`
  HiringOwnerID string `json:"hiringOwnerId,omitempty"`
 	ID              string           `json:"id"`

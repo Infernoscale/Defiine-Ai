@@ -28,6 +28,7 @@ func (s *Store) ApplyForJob(user models.User, roleID string) (models.CandidateRe
 		}
 	}
 	rec := models.CandidateRecord{ApplicantID: user.ID, HiringOwnerID: job.HiringOwnerID, ID: auth.GenerateRandomID("cand"), Name: user.Name, Email: user.Email, RoleID: roleID, RoleTitle: job.RoleTitle, AppliedAt: time.Now().UTC().Format(time.RFC3339), Status: "New", Summary: "Application received. Interview pending.", Strengths: []string{}, Improvements: []string{}, Transcript: []models.TranscriptTurn{}}
+	rec.Events=[]models.ApplicationEvent{{Kind:"applied",At:rec.AppliedAt}}
 	previous := s.candidates
 	s.candidates = append([]models.CandidateRecord{rec}, s.candidates...)
 	if err := s.persistLocked(); err != nil {
@@ -37,12 +38,12 @@ func (s *Store) ApplyForJob(user models.User, roleID string) (models.CandidateRe
 	return rec, true, nil
 }
 
-func (s *Store) MyApplications(email string) []models.CandidateRecord {
+func (s *Store) MyApplications(email string, applicantID ...string) []models.CandidateRecord {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	result := make([]models.CandidateRecord, 0)
 	for _, c := range s.candidates {
-		if strings.EqualFold(c.Email, email) {
+		if (len(applicantID)>0 && c.ApplicantID==applicantID[0]) || (len(applicantID)==0 && strings.EqualFold(c.Email,email)) {
 			result = append(result, c)
 		}
 	}
@@ -56,6 +57,9 @@ func (s *Store) ScheduleInterview(id string, schedule models.InterviewSchedule, 
 	for i, c := range s.candidates {
 		if c.ID == id && c.Status != "Rejected" && c.InterviewedAt == "" && (len(owner)==0 || c.HiringOwnerID==owner[0]) {
 			updated := c
+			kind:="scheduled"
+			if c.InterviewSchedule!=nil {kind="rescheduled"}
+			updated.Events=appendApplicationEvent(c,models.ApplicationEvent{Kind:kind,At:time.Now().UTC().Format(time.RFC3339),StartsAt:schedule.StartsAt})
 			updated.InterviewSchedule = &schedule
 			s.candidates[i] = updated
 			if err := s.persistLocked(); err != nil {
@@ -87,4 +91,13 @@ func (s *Store) CareerProfileApplicant(recruiterID, applicationID string) (model
 		break
 	}
 	return models.User{}, false
+}
+
+// For legacy applications retain only dates known to the store. Never invent
+// screening or hiring events. Copy the slice so a failed save can be rolled back.
+func appendApplicationEvent(c models.CandidateRecord,event models.ApplicationEvent) []models.ApplicationEvent{
+ events:=append([]models.ApplicationEvent{},c.Events...)
+ if len(events)==0&&c.AppliedAt!=""{events=append(events,models.ApplicationEvent{Kind:"applied",At:c.AppliedAt})}
+ if len(events)==0||events[len(events)-1]!=event{events=append(events,event)}
+ return events
 }

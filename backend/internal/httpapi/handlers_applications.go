@@ -20,7 +20,7 @@ func (s *Server) candidateUser(w http.ResponseWriter,r *http.Request)(*models.Us
  user,_,ok:=s.requireAuth(w,r); if !ok {return nil,false}; if user.Role!="candidate" {writeError(w,http.StatusForbidden,"forbidden","Candidate role is required.");return nil,false}; w.Header().Set("Cache-Control","no-store");return user,true
 }
 func (s *Server) handleMyApplications(w http.ResponseWriter,r *http.Request){
- user,ok:=s.candidateUser(w,r);if !ok{return}; records:=s.store.MyApplications(user.Email);for i:=range records{records[i]=applicantRecord(records[i])};writeJSON(w,http.StatusOK,map[string]any{"candidates":records})
+ user,ok:=s.candidateUser(w,r);if !ok{return}; records:=s.store.MyApplications(user.Email,user.ID);for i:=range records{records[i]=applicantRecord(records[i])};writeJSON(w,http.StatusOK,map[string]any{"candidates":records})
 }
 func (s *Server) handleApplyForJob(w http.ResponseWriter,r *http.Request){
  user,ok:=s.candidateUser(w,r);if !ok{return};var request struct{RoleID string `json:"roleId"`};if decodeJSON(r,&request)!=nil||strings.TrimSpace(request.RoleID)=="" {writeError(w,http.StatusBadRequest,"invalid_application","Choose an open role.");return};record,created,err:=s.store.ApplyForJob(*user,request.RoleID);if errors.Is(err,store.ErrNotFound){writeError(w,http.StatusNotFound,"role_not_available","This job is not accepting applications.");return};if err!=nil{writeError(w,http.StatusInternalServerError,"application_failed","Could not save the application.");return};status:=http.StatusOK;if created{status=http.StatusCreated};writeJSON(w,status,map[string]any{"candidate":applicantRecord(record)})
