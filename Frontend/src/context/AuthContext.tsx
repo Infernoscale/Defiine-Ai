@@ -38,7 +38,7 @@ interface AuthContextValue {
   closeAuthModal: () => void;
   setAuthModalMode: (mode: AuthModalMode) => void;
   login: (email: string, password: string) => Promise<AuthUser>;
-  loginWithOAuth: (provider: 'google' | 'github', role: UserRole) => Promise<AuthUser | null>;
+  loginWithOAuth: (provider: 'google' | 'github', role: UserRole|'existing') => Promise<AuthUser | null>;
   completeGoogleOAuth: (code: string, state: string) => Promise<AuthUser>;
   completeGitHubOAuth: (code: string, state: string) => Promise<AuthUser>;
   register: (payload: {
@@ -141,7 +141,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loginWithOAuth = useCallback(
-    async (provider: 'google' | 'github', role: UserRole): Promise<AuthUser | null> => {
+    async (provider: 'google' | 'github', role: UserRole|'existing'): Promise<AuthUser | null> => {
       if (provider === 'google') {
         const start = await startGoogleOAuth(role);
         if (start.configured && start.authUrl) {
@@ -166,6 +166,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return null;
         }
       }
+      if(role==='existing')throw new Error('This sign-in provider is not configured.');
       const res = await oauthLoginUser({ provider, role });
       writeStoredToken(res.token);
       setToken(res.token);

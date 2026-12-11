@@ -21,6 +21,7 @@ var (
 	ErrNotFound           = errors.New("not found")
 	ErrEmailExists        = errors.New("email already registered")
 	ErrOAuthRoleMismatch  = errors.New("email registered under a different account role")
+ ErrOAuthAccountMissing=errors.New("no registered account for this email")
 	ErrBadCredentials     = errors.New("invalid email or password")
 	ErrOAuthAccountGoogle = errors.New("account created via Google sign-in")
 	ErrOAuthAccountGitHub = errors.New("account created via GitHub sign-in")
@@ -422,7 +423,8 @@ func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string) 
 	if cleanEmail == "" {
 		return "", models.User{}, fmt.Errorf("oauth email is required")
 	}
-	if role != "recruiter" {
+	loginOnly:=role=="existing"
+ if role != "recruiter" && !loginOnly {
 		role = "candidate"
 	}
 	cleanName := strings.TrimSpace(name)
@@ -443,6 +445,7 @@ func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string) 
 	}
 
 	now := time.Now().UTC()
+ if loginOnly {if found==nil{return "",models.User{},ErrOAuthAccountMissing};role=found.Role}
 	if found == nil {
 		sec, _ := auth.GenerateSecret()
 		hash, err := auth.HashPassword(sec)

@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import type { AuthUser, UserRole } from '../../types/domain';
 
 interface OAuthButtonsProps {
-  role: UserRole;
+  role: UserRole|'existing';
   onSuccess: (user: AuthUser) => void;
   onError: (msg: string) => void;
   onPreview?: () => void;

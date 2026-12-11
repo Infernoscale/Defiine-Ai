@@ -162,7 +162,7 @@ export async function oauthLoginUser(payload: {
 }
 
 export async function startGoogleOAuth(
-  role: UserRole
+  role: UserRole|'existing'
 ): Promise<{ configured: boolean; authUrl?: string }> {
   return requestJSON(`/api/auth/google/start?role=${encodeURIComponent(role)}`, {
     timeoutMs: 15000,
@@ -181,7 +181,7 @@ export async function completeGoogleOAuthRequest(payload: {
 }
 
 export async function startGitHubOAuth(
-  role: UserRole
+  role: UserRole|'existing'
 ): Promise<{ configured: boolean; authUrl?: string }> {
   return requestJSON(`/api/auth/github/start?role=${encodeURIComponent(role)}`, {
     timeoutMs: 15000,

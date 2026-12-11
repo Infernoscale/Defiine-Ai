@@ -210,7 +210,7 @@ func (s *Server) verifyOAuthState(state string) (oauthStatePayload, error) {
 	if time.Now().UTC().Unix() > payload.Exp {
 		return oauthStatePayload{}, errors.New("oauth state expired")
 	}
-	if payload.Role != "recruiter" {
+	if payload.Role != "recruiter" && payload.Role!="existing" {
 		payload.Role = "candidate"
 	}
 	return payload, nil
@@ -225,7 +225,7 @@ func (s *Server) handleGoogleOAuthStart(w http.ResponseWriter, r *http.Request) 
 	}
 
 	role := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("role")))
-	if role != "recruiter" {
+	if role != "recruiter" && role!="existing" {
 		role = "candidate"
 	}
 
@@ -347,6 +347,7 @@ func (s *Server) handleGoogleOAuthCallback(w http.ResponseWriter, r *http.Reques
 
 	token, user, err := s.store.UpsertOAuthUser(profile.Name, profile.Email, statePayload.Role)
 	if err != nil {
+		if errors.Is(err,store.ErrOAuthAccountMissing){writeError(w,404,"oauth_account_missing","No account found for this email. Create a candidate or recruiter account first.");return}
 		if errors.Is(err, store.ErrOAuthRoleMismatch) {
 			writeError(w, http.StatusConflict, "oauth_role_mismatch", "This email is registered under a different account role. Select your original role to sign in.")
 			return

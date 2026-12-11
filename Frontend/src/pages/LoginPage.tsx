@@ -36,7 +36,7 @@ export function LoginPage({ comparison }: { comparison?: AuthComparisonOptions }
   const [oauthRedirecting, setOauthRedirecting] = useState(false);
 
   const isCompany = role === 'recruiter';
-  const showcase = getAuthShowcaseConfig(role);
+  const showcase = comparison?getAuthShowcaseConfig(role):{...getAuthShowcaseConfig('recruiter'),eyebrow:'Define.ai',headline:'Your next step starts here.',subheadline:'Sign in to manage your applications or hiring workspace.',highlights:[]};
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,7 +88,7 @@ export function LoginPage({ comparison }: { comparison?: AuthComparisonOptions }
           <p>Sign in to your workspace and pick up where you left off.</p>
         </div>
 
-        <div className="login-role-section">
+        {comparison&&<div className="login-role-section">
           <p className="login-label" id="login-role-label">Choose your workspace</p>
           <div
             role="radiogroup"
@@ -134,7 +134,7 @@ export function LoginPage({ comparison }: { comparison?: AuthComparisonOptions }
               <span className="login-radio" aria-hidden="true" />
             </button>
           </div>
-        </div>
+        </div>}
 
         <form onSubmit={handleSubmit} className="login-fields" noValidate={Boolean(comparison)}>
           <div>
@@ -145,7 +145,7 @@ export function LoginPage({ comparison }: { comparison?: AuthComparisonOptions }
               autoComplete="email"
               value={email}
               onChange={(e) => { setEmail(e.target.value); setError(null); }}
-              placeholder={isCompany ? 'you@company.com' : 'you@example.com'}
+              placeholder="you@example.com"
               required
               className="login-input"
             />
@@ -186,7 +186,7 @@ export function LoginPage({ comparison }: { comparison?: AuthComparisonOptions }
 
         <div className="login-oauth">
           <OAuthButtons
-            role={role}
+            role="existing"
             onPreview={comparison ? showPreviewNotice : undefined}
             onSuccess={(u) => navigate(u.role === 'recruiter' ? '/company' : '/candidate', { replace: true })}
             onError={(msg) => setError(msg || null)}
@@ -196,7 +196,7 @@ export function LoginPage({ comparison }: { comparison?: AuthComparisonOptions }
         {previewNotice && <p className="auth-review-notice" role="status">{previewNotice}</p>}
         <p className="login-create-account">
           New to Define.ai?{' '}
-          <Link to={comparison ? authComparisonHref('register', comparison.layout, role, comparison.size) : `/signup?role=${isCompany ? 'company' : 'candidate'}`}>Create an account</Link>
+          <Link to={comparison ? authComparisonHref('register', comparison.layout, role, comparison.size) : '/signup'}>Create an account</Link>
         </p>
       </div>
 
@@ -255,7 +255,7 @@ export function LoginPage({ comparison }: { comparison?: AuthComparisonOptions }
                 onClick={async () => {
                   setOauthRedirecting(true);
                   try {
-                    const signedIn = await loginWithOAuth(oauthPromptProvider, role);
+                    const signedIn = await loginWithOAuth(oauthPromptProvider, 'existing');
                     if (signedIn) {
                       setOauthPromptProvider(null);
                       navigate(
