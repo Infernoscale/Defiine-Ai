@@ -68,6 +68,7 @@ export function InterviewRoomPage() {
   const [cameraOff,setCameraOff]=useState(false);
   const [elapsed,setElapsed]=useState(0);
   const [confirmLeave,setConfirmLeave]=useState(false);
+  const [showRecruiterPreview,setShowRecruiterPreview]=useState(false);
   useEffect(()=>{
     if(stage!=='live')return;
     const started=startedAt??Date.now();
@@ -533,9 +534,9 @@ export function InterviewRoomPage() {
         {stage === 'live' && (
           <div className="call-workspace">
             <section className="call-stage" aria-label="Video call participants">
-              <div className="call-stage-heading"><div><h1>Interview room</h1><p>{job.roleTitle}</p></div><span className="call-participant-count"><UserRound size={16} aria-hidden="true"/> 2 participants</span></div>
+              <div className="call-stage-heading"><div><h1>Interview room</h1><p>{job.roleTitle}</p></div><span className="call-participant-count"><UserRound size={16} aria-hidden="true"/> {activeSample&&showRecruiterPreview?'3 preview tiles':'2 participant tiles'}</span></div>
               {activeSample&&<p className="call-preview-notice">Interactive design preview · No camera, microphone or external agent connected.</p>}
-              <div className="call-video-grid">
+              <div className="call-video-grid" data-recruiter-preview={activeSample&&showRecruiterPreview}>
                 <article className="call-video-tile call-agent-tile">
                   <div className="call-agent-mark" data-speaking={speaking} aria-hidden="true">
                     {agentAnimation==='orbital'?<div className="agent-orbital"><i/><i/><i/><b/></div>:<div className="agent-waveform"><i/><i/><i/><i/><i/></div>}
@@ -549,7 +550,12 @@ export function InterviewRoomPage() {
                   {(camStatus!=='granted'||cameraOff)&&<div className="call-camera-placeholder"><span className="call-candidate-avatar">{(user?.name||'Candidate').charAt(0).toUpperCase()}</span><p>{cameraOff?'Camera off':activeSample?'Camera preview':'Camera unavailable'}</p></div>}
                   <div className="call-tile-caption"><span>{user?.name||'Candidate'} <small>· You</small></span>{micMuted?<MicOff size={17} aria-label="Microphone muted"/>:<Mic size={17} aria-label="Microphone control"/>}</div>
                 </article>
+                {activeSample&&showRecruiterPreview&&<article className="call-video-tile call-recruiter-preview" aria-label="Recruiter tile design preview">
+                  <div className="call-camera-placeholder"><span className="call-candidate-avatar"><UserRound size={28}/></span><p>Recruiter</p><small>Design preview · No remote video</small></div>
+                  <div className="call-tile-caption"><span>Optional HR participant</span><button type="button" className="call-secondary-button" aria-label="Hide recruiter tile" onClick={()=>setShowRecruiterPreview(false)}>Hide</button></div>
+                </article>}
               </div>
+              {activeSample&&<button type="button" className="call-secondary-button recruiter-preview-toggle" aria-pressed={showRecruiterPreview} onClick={()=>setShowRecruiterPreview(v=>!v)}>{showRecruiterPreview?'Hide recruiter tile preview':'Show recruiter tile preview'}</button>}
               {mediaError&&!activeSample&&<p role="alert" className="call-preview-notice">{mediaError}</p>}
               <div className="call-control-bar" aria-label="Call controls">
                 <div className="call-control-group">

@@ -34,7 +34,7 @@ export function RecruiterSessionControls({applicationId}:{applicationId:string})
  <p>Round {session.round} · {session.status==='in_progress'?'In progress':session.status==='paused'?'Paused':session.status==='terminated'?'Ended by recruiter':'Completed'}</p>
  <div className="flex flex-wrap gap-2">{session.status==='in_progress'&&<button type="button" className="profile-outline-button" disabled={busy||Boolean(error)} onClick={()=>void act('pause')}>Pause</button>}{session.status==='paused'&&<button type="button" className="profile-outline-button" disabled={busy||Boolean(error)} onClick={()=>void act('resume')}>Resume</button>}{['in_progress','paused'].includes(session.status)&&<button type="button" className="profile-outline-button" disabled={busy||Boolean(error)} onClick={()=>void act('terminate')}>End round permanently</button>}</div></>}
  {error&&<p role="alert" className="profile-error">{error}</p>}
- <p className="career-empty">These controls manage the interview session. Live recruiter video participation is not connected.</p>
+ <div className="profile-security-row"><div><strong>Live participation</strong><p className="career-empty">Remote video and audio require the interview media service. Session controls remain available without joining a video call.</p></div><button type="button" className="profile-outline-button" disabled>Join video</button></div>
  </div>}
  </section>;
 }

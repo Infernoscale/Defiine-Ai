@@ -123,7 +123,7 @@ export function CompanyDashboardPage() {
   } = usePlatform();
   const navigate = useNavigate();
   const appearance = useWorkspaceAppearance();
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>(()=>new URLSearchParams(window.location.search).get('section')==='security'?'security':undefined);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection|undefined>(()=>new URLSearchParams(window.location.search).get('section')==='security'?'security':undefined);
   const [profileId,setProfileId]=useState<string|null>(null);
   const [directoryRole,setDirectoryRole]=useState('all');
 

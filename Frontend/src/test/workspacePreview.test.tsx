@@ -47,6 +47,11 @@ it('opens the active sample directly without a recruiter login',async()=>{
   sessionStorage.setItem('defineai_profile_deferred','usr-demo-candidate:candidate');
   await openPreview('/candidate/interview/tpl-staff-go-platform?preview=live','candidate');
   expect(await screen.findByText('Design preview',{}, {timeout:5000})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Show recruiter tile preview'}));
+  expect(screen.getByLabelText('Recruiter tile design preview')).toBeInTheDocument();
+  expect(screen.getByText('Design preview · No remote video')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Hide recruiter tile',exact:true}));
+  expect(screen.queryByLabelText('Recruiter tile design preview')).toBeNull();
   const speak = vi.fn();
   vi.stubGlobal('speechSynthesis', { speak, cancel: vi.fn() });
   vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(readonly text: string) {} });
