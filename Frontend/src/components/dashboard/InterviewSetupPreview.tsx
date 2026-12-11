@@ -17,7 +17,7 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const [duration, setDuration] = useState('35');
   const [draft, setDraft] = useState<{ name: string; title: string; date: string; time: string; duration: string } | null>(null);
-  const role = templates.find(t => t.id === roleId);
+  const role = templates.find(t => t.id === roleId&&!t.draft);
   const eligible = candidates.filter(c => c.roleId === roleId && c.status !== 'Rejected' && c.status !== 'Hired');
   const candidate = eligible.find(c => c.id === candidateId);
   const nextRound=Boolean(candidate?.interviewedAt||candidate?.interviewTerminatedAt);
@@ -38,7 +38,7 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
     <header><div className="interview-setup-label"><Video size={17} aria-hidden="true"/> Video interview{preview ? " · Design preview" : ""}</div><h2>Create an interview</h2><p>Choose a role, candidate and time for an AI-led video interview. The interview will appear in the candidate’s workspace.</p></header>
     <form onSubmit={submit} className="profile-editor">
       <div className="profile-grid">
-        <label>Job / interview template<SelectDropdown ariaLabel="Job / interview template" value={roleId} onChange={v=>{setRoleId(v);setCandidateId('');setDraft(null);}} placeholder="Choose a role" options={templates.map(t=>({value:t.id,label:t.roleTitle}))}/></label>
+        <label>Job / interview template<SelectDropdown ariaLabel="Job / interview template" value={roleId} onChange={v=>{setRoleId(v);setCandidateId('');setDraft(null);}} placeholder="Choose a role" options={templates.filter(t=>!t.draft).map(t=>({value:t.id,label:t.roleTitle}))}/></label>
         <label>Candidate<SelectDropdown ariaLabel="Candidate" value={candidateId} onChange={v=>{setCandidateId(v);setDraft(null);}} placeholder={eligible.length?'Select a candidate':'No eligible candidates'} options={eligible.map(c=>({value:c.id,label:`${c.name} · ${c.status}`}))}/></label>
         <label>Interview date<input type="date" name="date" required onInput={()=>setDraft(null)}/></label>
         <label>Start time (local)<input type="time" name="time" required onInput={()=>setDraft(null)}/></label>

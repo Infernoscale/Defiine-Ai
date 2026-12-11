@@ -76,6 +76,7 @@ export type FollowUpDepth = 'Standard' | 'Deep Technical';
 export interface JobImage { slot:number;id:string;name:string;contentType:string;size:number;updatedAt:string }
 
 export interface InterviewTemplate {
+  draft?:boolean;
   images?:JobImage[];
   id: string;
   roleTitle: string;

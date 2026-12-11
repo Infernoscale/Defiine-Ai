@@ -458,7 +458,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
 
   // Live posting operations are server-confirmed; preview edits remain isolated.
   const savePosting=useCallback(async (template:InterviewTemplate)=>{
-    if(!template.roleTitle.trim()||!template.questions.length)throw new Error('Enter a job title and at least one interview question.');
+    if(!template.roleTitle.trim()||(!template.draft&&!template.questions.length))throw new Error('Enter a job title and, before publishing, at least one interview question.');
     if(!authToken||authRole!=='recruiter')throw new Error('Recruiter account required.');
     const account=liveAccount.current;
     const saved=isPreview()?template:(await upsertTemplateRemote(template,authToken)).template;

@@ -176,7 +176,7 @@ export function CompanyDashboardPage() {
   const [jobLink,setJobLink]=useState('');
   const [editingJob,setEditingJob]=useState<InterviewTemplate|null>(null);
   const [imageChanges,setImageChanges]=useState<JobImageChanges>({});
-  const [jobListView,setJobListView]=useState<'active'|'scheduled'|'history'|'hidden'>('active');
+  const [jobListView,setJobListView]=useState<'active'|'scheduled'|'history'|'hidden'|'draft'>('active');
   const [jobBusy,setJobBusy]=useState(false);
   const [jobError,setJobError]=useState('');
   const [customQuestionInput, setCustomQuestionInput] = useState('');
@@ -286,7 +286,7 @@ export function CompanyDashboardPage() {
     catch(err){setJobError(err instanceof Error?err.message:'Unable to update posting.');}
     finally{setJobBusy(false);}
   };
-  const handleCreateJob = async (e: React.FormEvent) => {
+  const handleCreateJob = async (e: React.SyntheticEvent,draftOnly=false) => {
     e.preventDefault();
     const cleanTitle = jobTitle.trim();
     if(jobBusy)return;
@@ -304,10 +304,11 @@ export function CompanyDashboardPage() {
             timeLimitSec: 120,
           }))
         : [];
-    if(!parsedQuestions.length){setJobError('Add at least one interview question.');setJobModalStep(3);return;}
+    if(!draftOnly&&!parsedQuestions.length){setJobError('Add at least one interview question.');setJobModalStep(3);return;}
 
     const newTpl: InterviewTemplate = {
       ...editingJob,
+      draft:draftOnly,
       id: editingJob?.id||`role-${crypto.randomUUID()}`,
       roleTitle: cleanTitle,
       department: jobDept.trim() || 'General',
@@ -344,7 +345,9 @@ export function CompanyDashboardPage() {
     let persisted:InterviewTemplate|undefined;
     let remaining={...imageChanges};
     try{
-      persisted=await savePosting(newTpl);
+      // New postings with image changes remain private until every upload succeeds.
+      const stageImages=(!editingJob||editingJob.draft)&&Object.keys(remaining).length>0;
+      persisted=await savePosting({...newTpl,draft:draftOnly||stageImages});
       setEditingJob(persisted);
       if(Object.keys(remaining).length){
         if(!token||import.meta.env.VITE_APPROVED_PREVIEW==='true')throw new Error('Image uploads require the connected backend.');
@@ -355,13 +358,14 @@ export function CompanyDashboardPage() {
         }
         await refreshFromBackend();
       }
+      if(!draftOnly&&persisted.draft){persisted=await savePosting({...persisted,draft:false});setEditingJob(persisted);}
     }catch(err){
-      if(persisted){setEditingJob(persisted);setImageChanges(remaining);setJobModalStep(2);await refreshFromBackend();}
-      setJobError((persisted?'Job saved. Some images were not saved. Retry the remaining changes. ':'')+(err instanceof Error?err.message:'Unable to save job.'));
+      if(persisted){setEditingJob(persisted);setImageChanges(remaining);setJobModalStep(Object.keys(remaining).length?2:3);await refreshFromBackend();}
+      setJobError((persisted?(persisted.draft?'Draft saved; not published. ':'Job details saved. ')+'Retry the remaining changes. ':'')+(err instanceof Error?err.message:'Unable to save job.'));
       return;
     }finally{setJobBusy(false);}
     setImageChanges({});
-    setJobListView(jobPostingState(newTpl)==='active'?'active':jobPostingState(newTpl)==='scheduled'?'scheduled':newTpl.historyHidden?'hidden':'history');
+    setJobListView(draftOnly?'draft':jobPostingState(newTpl)==='active'?'active':jobPostingState(newTpl)==='scheduled'?'scheduled':newTpl.historyHidden?'hidden':'history');
     setJobTitle('');
     setJobDept('');
     setJobEmploymentType('');
@@ -385,7 +389,7 @@ export function CompanyDashboardPage() {
     setJobModalStep(1);
     setShowNewJobForm(false);
     setActiveTab('jobs');
-    setJobSavedBanner(`Saved "${newTpl.roleTitle}".`);
+    setJobSavedBanner(draftOnly?`Draft saved: "${newTpl.roleTitle}".`:`Saved "${newTpl.roleTitle}".`);
     setTimeout(() => setJobSavedBanner(null), 3500);
   };
 
@@ -602,7 +606,7 @@ export function CompanyDashboardPage() {
               </div>
 
               <div className="workspace-pipeline-tabs" aria-label="Job status">
-                {([['active','Active jobs'],['scheduled','Scheduled'],['history','History'],['hidden','Hidden history']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={jobListView===id} onClick={()=>setJobListView(id)}>{label}</button>)}
+                {([['active','Active jobs'],['scheduled','Scheduled'],['draft','Drafts'],['history','History'],['hidden','Hidden history']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={jobListView===id} onClick={()=>setJobListView(id)}>{label}</button>)}
               </div>
               {!showNewJobForm&&jobError&&<p role="alert" className="profile-error">{jobError}</p>}
               <div className="workspace-role-list">
@@ -648,7 +652,7 @@ export function CompanyDashboardPage() {
                     {(()=>{const job=templates.find(t=>t.id===req.templateId)!;const state=jobPostingState(job);return <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                       <span className="text-xs mr-auto">{job.postingStartDate?'From '+job.postingStartDate+' · ':''}{job.applicationDeadline?'Closes '+job.applicationDeadline:'No closing date'}</span>
                       <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(job)}>Edit</button>
-                      {(state==='active'||state==='scheduled')?<button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>void changePosting(job,{closed:true})}>Close posting</button>:<>
+                      {state==='draft'?null:(state==='active'||state==='scheduled')?<button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>void changePosting(job,{closed:true})}>Close posting</button>:<>
                         <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(job,true)}>Relaunch</button>
                         <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>void changePosting(job,{historyHidden:!job.historyHidden})}>{job.historyHidden?'Restore to history':'Remove from history'}</button>
                       </>}
@@ -865,7 +869,7 @@ export function CompanyDashboardPage() {
                   id="post-job-modal-title"
                   className="font-display text-lg font-bold text-[#281a1c]"
                 >
-                  {editingJob?'Edit job posting':'Post a New Job'}
+                  {editingJob?.draft?'Edit draft':editingJob?'Edit job posting':'Post a New Job'}
                 </h2>
                 <p className="mt-0.5 text-xs text-[#705b5d]">
                   Add role details, required skills, and screening questions
@@ -1392,6 +1396,7 @@ export function CompanyDashboardPage() {
                   >
                     Cancel
                   </button>
+                  {(!editingJob||editingJob.draft)&&<button type="button" className="profile-outline-button" disabled={jobBusy} onClick={e=>void handleCreateJob(e,true)}>Save draft</button>}
                   {jobModalStep < 3 ? (
                     <GradientButton
                       type="button"
@@ -1405,7 +1410,7 @@ export function CompanyDashboardPage() {
                     </GradientButton>
                   ) : (
                     <GradientButton type="submit" variant="primary" size="sm" disabled={jobBusy}>
-                      {jobBusy?'Saving…':editingJob?'Save changes':'Publish Job'}
+                      {jobBusy?'Saving…':editingJob&&!editingJob.draft?'Save changes':'Publish Job'}
                     </GradientButton>
                   )}
                 </div>
