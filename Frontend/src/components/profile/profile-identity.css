@@ -155,7 +155,7 @@
 .workspace-shell .identity-hero .career-profile-tabs button:hover { background:transparent; color:var(--account-text); }
 .workspace-shell .profile-overview .profile-activity > div { display:grid; grid-template-columns:28px minmax(0,1fr); grid-template-rows:auto auto; gap:3px 12px; align-items:center; }
 .profile-activity > div > svg { grid-row:1/3; grid-column:1; color:var(--account-muted); transition:color .16s; }
-.profile-activity > div:hover > svg { color:var(--accent-crimson-cta,#aa2630); }
+.profile-activity > div:hover > svg { color:var(--account-text); }
 .profile-activity dd { grid-column:2; grid-row:1; }
 .profile-activity dt { grid-column:2; grid-row:2; }
 .profile-overview .profile-overview-card { border-radius:14px; }
@@ -188,7 +188,7 @@
 .profile-completion-list button svg { flex:none; color:var(--account-muted); }
 .profile-completion-list button small { margin-left:auto; color:var(--account-muted); font-size:11px; text-align:right; }
 .profile-completion-list button:hover { background:var(--ws-subtle); }
-.profile-completion-list button:hover svg { color:var(--accent-crimson-cta,#aa2630); }
+.profile-completion-list button:hover svg { color:var(--account-text); }
 .profile-saved-toast { position:fixed; z-index:100; top:22px; right:22px; display:flex; align-items:center; gap:12px; max-width:calc(100vw - 44px); border:1px solid #a3cbb0; border-radius:9px; padding:14px 16px; color:#225c37; background:#f2faf4; box-shadow:0 5px 18px #0002; font-size:14px; }
 .profile-saved-toast svg { flex:none; }
 .profile-saved-toast button { padding:4px; color:inherit; }
@@ -218,12 +218,12 @@
 .profile-summary-title { display:flex; align-items:flex-start; gap:10px; min-width:0; }
 .profile-summary-title > div { min-width:0; }
 .profile-summary-icon { flex:none; display:grid; place-items:center; width:28px; height:28px; color:var(--account-muted); border-radius:6px; background:transparent; }
-.profile-summary-icon:hover { background:var(--accent-crimson-cta,#aa2630); color:#fff; }
+.profile-summary-icon:hover { background:var(--identity-hover); color:var(--account-text); }
 .profile-completion-percentage { font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; }
 .profile-overview .profile-record-pencil:hover,.profile-overview .profile-record-pencil:focus-visible,.profile-settings .profile-record-pencil:hover { background:transparent; color:var(--account-muted); border-color:transparent; }
 .profile-overview .profile-record-pencil:active,.profile-settings .profile-record-pencil:active { background:var(--ws-subtle); }
 .profile-activity > div > svg { box-sizing:content-box; padding:5px; border-radius:6px; }
-.profile-activity > div:hover > svg { background:var(--accent-crimson-cta,#aa2630); color:white; }
+.profile-activity > div:hover > svg { background:var(--identity-hover); color:var(--account-text); }
 
 .profile-complete-action { width:100%; }
 .profile-activity > div { grid-template-columns:36px minmax(0,1fr); }

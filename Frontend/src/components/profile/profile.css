@@ -648,9 +648,9 @@ dialog.image-framing{margin:auto;width:min(420px,94vw);max-height:92dvh;overflow
 /* Settings-only icon accent: keep the row and label neutral. */
 .workspace-shell .profile-settings .profile-settings-nav button { color:var(--account-text); box-shadow:none; background:transparent; transition:background-color .18s; }
 .workspace-shell .profile-settings .profile-settings-nav button:is([aria-current=true],:hover,:focus-visible),
-.workspace-shell[data-theme=dark] .profile-settings .profile-settings-nav button:is([aria-current=true],:hover,:focus-visible) { color:var(--account-text); background:var(--ws-subtle); box-shadow:none; }
+.workspace-shell[data-theme=dark] .profile-settings .profile-settings-nav button:is([aria-current=true],:hover,:focus-visible) { color:var(--account-text); background:transparent; box-shadow:none; }
 .profile-settings .profile-settings-nav .settings-icon { display:grid; place-items:center; width:34px; height:34px; border-radius:7px; flex:none; background:var(--ws-subtle); transition:background-color .18s,color .18s; }
-.profile-settings .profile-settings-nav button:is([aria-current=true],:hover,:focus-visible) .settings-icon { background:var(--accent-crimson-cta,#aa2630); color:white; }
+.profile-settings .profile-settings-nav button:is([aria-current=true],:hover,:focus-visible) .settings-icon { background:var(--account-text,#202020); color:var(--account-surface,#fff); }
 .profile-settings .profile-settings-nav button[aria-current=true] { font-weight:650; }
 @media(prefers-reduced-motion:reduce){.profile-settings-nav button,.profile-settings-nav .settings-icon{transition:none}}
 

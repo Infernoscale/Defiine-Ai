@@ -60,7 +60,7 @@ func (s *Server) withMaxBody(next http.Handler) http.Handler {
 		if r.Body != nil {
 			limit:=int64(maxRequestBytes)
    if r.Method==http.MethodPost && (r.URL.Path=="/api/workbench/ats"||r.URL.Path=="/api/workbench/extract") {limit=profile.MaxResumeBytes+(128<<10)}
-   if r.Method==http.MethodPut && (r.URL.Path=="/api/profile/files/logo"||r.URL.Path=="/api/profile/files/photo") {limit=profile.MaxLogoBytes+(64<<10)}
+   if r.Method==http.MethodPut && (r.URL.Path=="/api/profile/files/logo"||r.URL.Path=="/api/profile/files/photo"||r.URL.Path=="/api/profile/files/cover") {limit=profile.MaxLogoBytes+(64<<10)}
    if r.Method==http.MethodPut && r.URL.Path=="/api/profile/files/resume" {limit=profile.MaxResumeBytes+(64<<10)}
    r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}

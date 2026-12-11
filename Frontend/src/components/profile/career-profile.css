@@ -131,4 +131,4 @@
 .career-editor > .career-entries + .career-entries { border-top:1px solid var(--account-line,var(--ws-border,#ddd)); }
 @media(max-width:650px) { .career-entries > li { grid-template-columns:auto minmax(0,1fr); } .career-record-tail { grid-column:2; justify-content:flex-end; } }
 .career-entry-icon { border-radius:6px; }
-.career-entry-icon:hover { color:white; background:var(--accent-crimson-cta,#aa2630); }
+.career-entry-icon:hover { color:var(--account-text); background:var(--ws-subtle); }
