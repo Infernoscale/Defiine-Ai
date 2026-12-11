@@ -197,7 +197,7 @@ func TestGoogleOAuthStartAndCallback(t *testing.T) {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"name":"Priya Sharma","email":"priya.sharma@gmail.com"}`))
+			_, _ = w.Write([]byte(`{"name":"Priya Sharma","email":"priya.sharma@gmail.com","email_verified":true}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -517,4 +517,22 @@ func TestCancelPendingRegistrationEndpoint(t *testing.T) {
 	if err!=nil {t.Fatal(err)}
 	if r:=doJSON(t,h,http.MethodPost,"/api/auth/verification/cancel",verifiedToken,nil);r.Code!=http.StatusConflict {t.Fatalf("verified cancel status %d",r.Code)}
 	if r:=doJSON(t,h,http.MethodGet,"/api/auth/me",verifiedToken,nil);r.Code!=http.StatusOK {t.Fatalf("verified session status %d",r.Code)}
+}
+
+func TestCreateGooglePasswordEndpoint(t *testing.T) {
+	st,err:=store.New(filepath.Join(t.TempDir(),"linked.json"),"link-test-secret")
+	if err!=nil {t.Fatal(err)}
+	token,u,err:=st.UpsertOAuthUser("Google Candidate","linked@example.test","candidate")
+	if err!=nil || u.HasPassword {t.Fatalf("initial OAuth account: %v",err)}
+	h:=NewServer(st,Config{StrictAuth:true}).Handler()
+	password:=map[string]string{"password":"ExampleLinkedPassword!"}
+	if r:=doJSON(t,h,http.MethodPost,"/api/auth/password/create","",password);r.Code!=401 {t.Fatalf("anonymous status %d",r.Code)}
+	if r:=doJSON(t,h,http.MethodPost,"/api/auth/password/create",token,password);r.Code!=200 {t.Fatalf("create status %d: %s",r.Code,r.Body.String())}
+	if r:=doJSON(t,h,http.MethodPost,"/api/auth/password/create",token,password);r.Code!=409 {t.Fatalf("repeat status %d",r.Code)}
+	_,signed,err:=st.LoginUser(u.Email,password["password"])
+	if err!=nil || signed.ID!=u.ID || !signed.HasPassword {t.Fatalf("password login failed: %v",err)}
+	_,google,err:=st.UpsertOAuthUser(u.Name,u.Email,u.Role)
+	if err!=nil || google.ID!=u.ID || !google.HasPassword {t.Fatalf("OAuth link lost: %v",err)}
+	reset,err:=st.IssuePasswordReset(u.Email)
+	if err!=nil || reset=="" {t.Fatalf("linked password reset unavailable: %v",err)}
 }

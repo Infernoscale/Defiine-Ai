@@ -338,9 +338,10 @@ func (s *Server) handleGoogleOAuthCallback(w http.ResponseWriter, r *http.Reques
 	var profile struct {
 		Name  string `json:"name"`
 		Email string `json:"email"`
+		EmailVerified bool `json:"email_verified"`
 	}
-	if err := json.Unmarshal(userBody, &profile); err != nil || strings.TrimSpace(profile.Email) == "" {
-		writeError(w, http.StatusBadGateway, "google_profile_invalid", "Google profile did not include an email address.")
+	if err := json.Unmarshal(userBody, &profile); err != nil || strings.TrimSpace(profile.Email) == "" || !profile.EmailVerified {
+		writeError(w, http.StatusBadGateway, "google_profile_invalid", "Google profile did not include a verified email address.")
 		return
 	}
 

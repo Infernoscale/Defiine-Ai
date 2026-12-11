@@ -59,3 +59,26 @@ func(s *Server)handlePasswordResetConfirm(w http.ResponseWriter,r *http.Request)
 	if err!=nil {writeError(w,http.StatusInternalServerError,"reset_failed","Unable to reset the password.");return}
 	writeJSON(w,http.StatusOK,map[string]any{"ok":true})
 }
+
+func (s *Server) handleCreateGooglePassword(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	u, sid, ok := s.requireAuth(w,r)
+	if !ok { return }
+	var req struct { Password string `json:"password"` }
+	if err:=decodeJSON(r,&req);err!=nil || len(req.Password)<8 || len(req.Password)>128 {
+		writeError(w,400,"invalid_password","Use a password of 8–128 characters.");return
+	}
+	err:=s.store.CreateGooglePassword(u.ID,sid,req.Password)
+	switch {
+	case errors.Is(err,store.ErrPasswordAlreadySet):
+		writeError(w,409,"password_exists","A password is already set. Use Reset password to change it.")
+	case errors.Is(err,store.ErrRecentAuthentication):
+		writeError(w,403,"recent_auth_required","Sign out and sign in with Google again before creating a password.")
+	case errors.Is(err,store.ErrPasswordLinkUnavailable):
+		writeError(w,403,"password_link_unavailable","Password creation is not available for this account.")
+	case err!=nil:
+		writeError(w,503,"password_create_failed","Unable to save your password. Try again.")
+	default:
+		writeJSON(w,200,map[string]bool{"ok":true})
+	}
+}

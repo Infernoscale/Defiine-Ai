@@ -28,7 +28,7 @@ func(s *Store)IssuePasswordReset(email string)(string,error) {
 	for i:=range s.users {
 		u:=&s.users[i]
 		if !strings.EqualFold(u.Email,strings.TrimSpace(email)){continue}
-		if u.AuthProvider!=""{return "",nil}
+		if !u.SupportsPassword() || u.VerificationPending {return "",nil}
 		if u.PasswordResetRequestedAt>0 && now.Unix()-u.PasswordResetRequestedAt<60{return "",nil}
 		token,err:=auth.GenerateSecret();if err!=nil{return "",err}
 		prior:=*u
@@ -50,7 +50,7 @@ func(s *Store)ConsumePasswordReset(token,password string)error {
 	now:=time.Now().Unix()
 	for i:=range s.users {
 		u:=&s.users[i]
-		if u.AuthProvider!="" || u.PasswordResetExpiresAt<=now || subtle.ConstantTimeCompare([]byte(u.PasswordResetHash),[]byte(hash))!=1{continue}
+		if !u.SupportsPassword() || u.VerificationPending || u.PasswordResetExpiresAt<=now || subtle.ConstantTimeCompare([]byte(u.PasswordResetHash),[]byte(hash))!=1{continue}
 		passwordHash,err:=auth.HashPassword(password);if err!=nil{return err}
 		prior:=*u
 		revoked:=map[string]models.AuthSession{}

@@ -92,6 +92,7 @@ func (s *Server) registerRoutes() {
  s.mux.HandleFunc("POST /api/auth/verification/cancel",s.handleCancelVerification)
  s.mux.HandleFunc("POST /api/auth/password-reset/request",s.handlePasswordResetRequest)
  s.mux.HandleFunc("POST /api/auth/password-reset/confirm",s.handlePasswordResetConfirm)
+ s.mux.HandleFunc("POST /api/auth/password/create",s.handleCreateGooglePassword)
 
  // Authenticated role-specific account profile and private files.
  // Standalone AI workbench routes are intentionally not registered.

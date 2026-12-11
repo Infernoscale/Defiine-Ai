@@ -257,8 +257,9 @@ func (s *Server) handleGitHubOAuthCallback(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	email := strings.TrimSpace(profile.Email)
-	if email == "" {
+	// Never link an account based on an unverified public profile email.
+	email := ""
+	{
 		emailReq, err := http.NewRequestWithContext(r.Context(), http.MethodGet, cfg.UserEmailsURI, nil)
 		if err == nil {
 			emailReq.Header.Set("Authorization", "Bearer "+tokenData.AccessToken)
@@ -294,11 +295,8 @@ func (s *Server) handleGitHubOAuthCallback(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	if email == "" && strings.TrimSpace(profile.Login) != "" {
-		email = strings.ToLower(strings.TrimSpace(profile.Login)) + "@users.noreply.github.com"
-	}
 	if email == "" {
-		writeError(w, http.StatusBadGateway, "github_profile_invalid", "GitHub profile did not include an email address or username.")
+		writeError(w, http.StatusBadGateway, "github_profile_invalid", "GitHub did not return a verified email address. Verify your GitHub email and try again.")
 		return
 	}
 

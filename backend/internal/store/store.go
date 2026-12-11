@@ -323,10 +323,10 @@ func (s *Store) LoginUser(email, password string) (string, models.User, error) {
 	if found == nil {
 		return "", models.User{}, ErrBadCredentials
 	}
-	if strings.EqualFold(found.AuthProvider, "google") {
+	if !found.SupportsPassword() && strings.EqualFold(found.AuthProvider, "google") {
 		return "", models.User{}, ErrOAuthAccountGoogle
 	}
-	if strings.EqualFold(found.AuthProvider, "github") {
+	if !found.SupportsPassword() && strings.EqualFold(found.AuthProvider, "github") {
 		return "", models.User{}, ErrOAuthAccountGitHub
 	}
 	if !auth.VerifyPassword(password, found.PasswordHash) {
@@ -469,7 +469,27 @@ func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string) 
 		if cleanName != "" && found.Name == "" {
 			found.Name = cleanName
 		}
-		found.AuthProvider = cleanProvider
+		// Do not carry an unverified registration's password or sessions into a
+		// verified OAuth account: the original registrant may not own the email.
+		if found.VerificationPending {
+			secret, err := auth.GenerateSecret()
+			if err != nil { return "", models.User{}, err }
+			hash, err := auth.HashPassword(secret)
+			if err != nil { return "", models.User{}, err }
+			found.PasswordHash = hash
+			found.PasswordEnabled = false
+			found.PasswordResetHash = ""
+			found.PasswordResetExpiresAt = 0
+			found.PasswordResetRequestedAt = 0
+			for id, sess := range s.sessions {
+				if sess.UserID == found.ID { delete(s.sessions, id) }
+			}
+		} else {
+			found.PasswordEnabled = found.SupportsPassword()
+		}
+		if found.AuthProvider == "" || found.AuthProvider == "define" {
+			found.AuthProvider = cleanProvider
+		}
 		found.VerificationPending = false
 		found.VerificationDeadline = 0
 		found.VerificationOTPHash = ""

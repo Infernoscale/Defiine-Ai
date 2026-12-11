@@ -120,6 +120,7 @@ type User struct {
 	Company      string `json:"company,omitempty"`
 	AuthProvider string `json:"authProvider,omitempty"`
 	PasswordHash string `json:"-"`
+	HasPassword bool `json:"hasPassword"`
  VerificationPending bool `json:"verificationPending,omitempty"`
 	CreatedAt    string `json:"createdAt"`
 }
@@ -133,6 +134,7 @@ type StoredUser struct {
 	Company      string `json:"company,omitempty"`
 	AuthProvider string `json:"authProvider,omitempty"`
 	PasswordHash string `json:"passwordHash"`
+	PasswordEnabled bool `json:"passwordEnabled,omitempty"`
 	CreatedAt    string `json:"createdAt"`
  VerificationPending bool `json:"verificationPending,omitempty"`
  VerificationDeadline int64 `json:"verificationDeadline,omitempty"`
@@ -145,6 +147,11 @@ type StoredUser struct {
  PasswordResetRequestedAt int64 `json:"passwordResetRequestedAt,omitempty"`
 }
 
+// SupportsPassword preserves native accounts and explicitly linked OAuth accounts.
+func (u StoredUser) SupportsPassword() bool {
+	return u.PasswordHash != "" && (u.AuthProvider == "" || u.AuthProvider == "define" || u.PasswordEnabled)
+}
+
 // ToPublic converts a StoredUser to a safe API User struct without PasswordHash.
 func (u StoredUser) ToPublic() User {
 	return User{
@@ -154,6 +161,7 @@ func (u StoredUser) ToPublic() User {
 		Role:         u.Role,
 		Company:      u.Company,
 		AuthProvider: u.AuthProvider,
+		HasPassword: u.SupportsPassword(),
 		CreatedAt:    u.CreatedAt,
  VerificationPending:u.VerificationPending,
 	}
