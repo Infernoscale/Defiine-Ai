@@ -168,6 +168,7 @@ export interface AuthResponse {
 }
 
 export interface InterviewSession {
+  readyToComplete?:boolean;
   id: string;
   userId?: string;
   candidateName: string;

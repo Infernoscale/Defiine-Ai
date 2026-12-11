@@ -34,6 +34,7 @@ import type { InterviewTemplate, TranscriptTurn } from '../types/domain';
 import {jobPostingState,safeJobLink} from '../utils/jobPosting';
 import { BrowseJobs } from '../components/dashboard/BrowseJobs';
 import { ApplicationReview } from '../components/dashboard/ApplicationReview';
+import {AgentAnimationPreference} from '../components/interview/AgentAnimationPreference';
 import {ApplicationJourney} from '../components/dashboard/ApplicationJourney';
 
 type CandidateTab =
@@ -943,6 +944,7 @@ export function CandidateDashboardPage() {
           {activeTab==='support'&&<WorkspaceSupport name={user?.name??''} email={user?.email??''} preview={import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token?.startsWith('preview-')===true}/>}
           {activeTab === 'settings' && (
             <ProfileSettings initialSection={settingsSection} appearance={appearance} notifications={<WorkspaceNotifications records={myRecords} recruiter={false} onOpen={()=>setActiveTab('applied')} embedded/>}>
+                <AgentAnimationPreference userId={user?.id||''}/>
                 <label className="profile-preference-row">
                   <div>
                     <p className="profile-preference-label">

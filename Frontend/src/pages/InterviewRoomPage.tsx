@@ -25,6 +25,7 @@ import { DefineLogo, GradientButton } from '../components/layout/BrandPrimitives
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import type { TranscriptTurn } from '../types/domain';
+import { readAgentAnimation } from '../components/interview/AgentAnimationPreference';
 
 type PermissionState = 'pending' | 'granted' | 'denied';
 
@@ -50,6 +51,8 @@ export function InterviewRoomPage() {
     () => new URLSearchParams(window.location.search).get('layout') === 'focus' ? 'focus' : 'side'
   );
   const [speaking, setSpeaking] = useState(false);
+  const [startedAt,setStartedAt]=useState<number|null>(null);
+  const agentAnimation=readAgentAnimation(user?.id||'');
   const utterance = useRef<SpeechSynthesisUtterance | null>(null);
   useEffect(() => () => {
     if (utterance.current) {
@@ -67,10 +70,11 @@ export function InterviewRoomPage() {
   const [confirmLeave,setConfirmLeave]=useState(false);
   useEffect(()=>{
     if(stage!=='live')return;
-    const started=Date.now();
-    const clock=window.setInterval(()=>setElapsed(Math.floor((Date.now()-started)/1000)),1000);
+    const started=startedAt??Date.now();
+    const tick=()=>setElapsed(Math.max(0,Math.floor((Date.now()-started)/1000)));
+    tick();const clock=window.setInterval(tick,1000);
     return ()=>window.clearInterval(clock);
-  },[stage]);
+  },[stage,startedAt]);
 
   const [sessionId,setSessionId]=useState('');
   const [livePrompt,setLivePrompt]=useState('');
@@ -253,11 +257,14 @@ export function InterviewRoomPage() {
       if(!preview){
         const res=await startInterviewSession({candidateName:user.name,candidateEmail:user.email,roleId:job.id},token);
         setSessionId(res.interview.id);setLivePrompt(res.currentQuestion?.prompt||'');setTotalQuestions(res.totalQuestions);
+        setQuestionIndex(res.questionIndex);setTurns(res.interview.turns||[]);setReadyToComplete(Boolean(res.interview.readyToComplete));
+        const start=Date.parse(res.interview.startedAt);setStartedAt(Number.isFinite(start)?start:Date.now());
       }
-    }catch(e){setServerError(e instanceof Error?e.message:'Unable to start interview.');setBusy(false);return;}
+    }catch(e){setServerError(e instanceof Error?e.message:'Unable to start interview.');setBusy(false);if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});return;}
     if (micStatus !== 'granted' || camStatus !== 'granted') {
       await requestMediaPermissions();
     }
+    if(preview)setStartedAt(Date.now());
     setBusy(false);
     setStage('live');
     if(!document.fullscreenElement)setIntegrityWarning('Fullscreen is unavailable. Use the fullscreen button if your browser allows it.');
@@ -366,7 +373,7 @@ export function InterviewRoomPage() {
   }
 
   return (
-    <div className="workspace-shell min-h-screen flex flex-col text-[#281a1c]" data-theme={appearance.dark?"dark":"light"} data-call-stage={stage} data-interview-layout={layout}>
+    <div className="workspace-shell min-h-screen flex flex-col text-[#281a1c]" data-theme={stage==='live'||appearance.dark?"dark":"light"} data-call-stage={stage} data-interview-layout={layout}>
       {/* Studio Top Bar */}
       <header className="workspace-topbar interview-topbar flex items-center justify-between gap-4 border-b border-[#eee5e2] px-6 py-3.5">
         <div className="flex items-center gap-4">
@@ -500,7 +507,7 @@ export function InterviewRoomPage() {
               <div className="call-video-grid">
                 <article className="call-video-tile call-agent-tile">
                   <div className="call-agent-mark" data-speaking={speaking} aria-hidden="true">
-                    <div className="agent-waveform"><i/><i/><i/><i/><i/></div>
+                    {agentAnimation==='orbital'?<div className="agent-orbital"><i/><i/><i/><b/></div>:<div className="agent-waveform"><i/><i/><i/><i/><i/></div>}
                   </div>
                   <p className="call-tile-center-title">Interview agent</p>
                   <p className="call-tile-center-subtitle">{speaking ? 'Speaking' : activeSample ? 'Agent UI preview' : 'Ready to read the question'}</p>
@@ -517,17 +524,17 @@ export function InterviewRoomPage() {
                 <div className="call-control-group">
                   <button type="button" aria-label={micMuted?'Unmute microphone':'Mute microphone'} aria-pressed={micMuted} onClick={()=>void toggleDevice('audio')} data-off={micMuted}><span>{micMuted?<MicOff size={21}/>:<Mic size={21}/>}</span><small>{micMuted?'Unmute':'Mute'}</small></button>
                   <button type="button" aria-label={cameraOff?'Turn camera on':'Turn camera off'} aria-pressed={cameraOff} onClick={()=>void toggleDevice('video')} data-off={cameraOff}><span>{cameraOff?<VideoOff size={21}/>:<Video size={21}/>}</span><small>{cameraOff?'Camera on':'Camera off'}</small></button>
-                  <button type="button" aria-label="Listen to question" onClick={speakQuestion} disabled={!('speechSynthesis' in window)}><span><Volume2 size={21}/></span><small>Listen</small></button>
+                  <button type="button" aria-label="Listen to question" onClick={speakQuestion} disabled={readyToComplete||!('speechSynthesis' in window)}><span><Volume2 size={21}/></span><small>Listen</small></button>
                   <button type="button" aria-label={isFullscreen?'Exit fullscreen':'Enter fullscreen'} onClick={()=>void toggleFullscreen()}><span>{isFullscreen?<Minimize2 size={21}/>:<Maximize2 size={21}/>}</span><small>Fullscreen</small></button>
                 </div>
-                <button type="button" className="call-end-button" onClick={()=>setConfirmLeave(true)}><PhoneOff size={19} aria-hidden="true"/> Leave call</button>
+                <button type="button" className="call-end-button call-hangup" aria-label="Leave call" title="Leave call" onClick={()=>setConfirmLeave(true)}><PhoneOff size={21} aria-hidden="true"/></button>
               </div>
-              {confirmLeave&&<div role="dialog" aria-modal="true" aria-labelledby="leave-call-title" className="call-leave-overlay"><section className="call-leave-dialog"><h2 id="leave-call-title">Leave the interview?</h2><p>Leaving stops your local camera and microphone. Your unfinished interview will not be submitted.</p><div><button type="button" className="call-secondary-button" onClick={()=>setConfirmLeave(false)}>Stay in call</button><button type="button" className="call-end-button" onClick={()=>void leaveCall()}>Leave call</button></div></section></div>}
+              {confirmLeave&&<div role="dialog" aria-modal="true" aria-labelledby="leave-call-title" className="call-leave-overlay"><section className="call-leave-dialog"><h2 id="leave-call-title">Leave the interview?</h2><p>Leaving stops your local camera and microphone. Submitted answers are saved; you can return to your unfinished interview.</p><div><button type="button" className="call-secondary-button" onClick={()=>setConfirmLeave(false)}>Stay in call</button><button type="button" className="call-end-button" onClick={()=>void leaveCall()}>Leave call</button></div></section></div>}
             </section>
             <aside className="call-question-pane" aria-label="Interview questions">
               <header><h2>Interview question</h2><span className="call-question-counter">{questionIndex+1} / {totalQuestions||Math.max(1,job.questions.length)}</span></header>
               <progress value={questionIndex+1} max={totalQuestions||Math.max(1,job.questions.length)} aria-label="Interview progress"/>
-              <div className="call-question-content"><span className="call-question-kicker">Current question</span><p>{livePrompt||job.questions[questionIndex]?.prompt||'Tell us about your relevant experience.'}</p></div>
+              <div className="call-question-content"><span className="call-question-kicker">{readyToComplete?'Ready to submit':'Current question'}</span><p>{readyToComplete?'Your responses have been saved. Submit to finish the interview.':livePrompt||job.questions[questionIndex]?.prompt||'Tell us about your relevant experience.'}</p></div>
               <form onSubmit={handleSubmitTurn} className="call-response">
                 <label htmlFor="fullscreen-interview-answer">Your response</label>
                 <p>Enter your response when ready. Audio and video controls are separate from answer submission.</p>
