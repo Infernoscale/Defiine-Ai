@@ -77,6 +77,7 @@ func (s *Store) scheduleRound(id string, schedule models.InterviewSchedule,next 
 				updated.Strengths=nil;updated.Improvements=nil;updated.IntegrityNote="";updated.Summary="Next interview round scheduled.";updated.IsNewSubmission=false
 			}else if c.InterviewSchedule!=nil {kind="rescheduled"}
 			updated.Events=appendApplicationEvent(c,models.ApplicationEvent{Kind:kind,At:time.Now().UTC().Format(time.RFC3339),StartsAt:schedule.StartsAt,Round:updated.InterviewRound})
+			if c.InterviewSchedule==nil||*c.InterviewSchedule!=schedule||next {updated.ReminderAttemptedAt="";updated.ReminderDelivery=""}
 			updated.InterviewSchedule = &schedule
 			s.candidates[i] = updated
 			if err := s.persistLocked(); err != nil {

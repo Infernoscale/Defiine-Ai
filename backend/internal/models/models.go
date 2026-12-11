@@ -51,6 +51,8 @@ type ApplicationEvent struct {
 }
 
 type CandidateRecord struct {
+ ReminderAttemptedAt string `json:"reminderAttemptedAt,omitempty"`
+ ReminderDelivery string `json:"reminderDelivery,omitempty"`
  InterviewTerminatedAt string `json:"interviewTerminatedAt,omitempty"`
  InterviewRound int `json:"interviewRound,omitempty"`
  PreviousRounds []InterviewRoundResult `json:"previousRounds,omitempty"`

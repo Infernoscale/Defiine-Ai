@@ -16,6 +16,7 @@ import (
 	"defineai-backend/internal/httpapi"
  "defineai-backend/internal/profile"
  "defineai-backend/internal/mailer"
+ "defineai-backend/internal/notifications"
 	"defineai-backend/internal/store"
 )
 
@@ -112,9 +113,12 @@ func main() {
 
 	cleanupStop:=make(chan struct{})
  go func(){ticker:=time.NewTicker(time.Minute);defer ticker.Stop();for{select{case <-ticker.C:if err:=st.PurgeExpiredPending();err!=nil{log.Printf("expired account cleanup failed: %v",err)};case <-cleanupStop:return}}}()
+ reminderCtx,stopReminders:=context.WithCancel(context.Background())
+ if sender,ok:=resetMailer.(mailer.InterviewReminderSender);ok{go notifications.RunReminders(reminderCtx,st,sender,log.Printf)}
  stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
+ stopReminders()
  close(cleanupStop)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
