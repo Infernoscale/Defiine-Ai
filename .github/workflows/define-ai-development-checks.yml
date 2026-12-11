@@ -1,0 +1,57 @@
+name: Define-Ai development checks
+
+on:
+  push:
+    branches: [define-ai-v10-development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DISABLE_DYNAMODB: 'true'
+      DISABLE_GOOGLE_OAUTH: 'true'
+      DISABLE_GITHUB_OAUTH: 'true'
+      AWS_S3_BUCKET: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Test Go backend
+        run: go test ./...
+      - name: Static analysis
+        run: go vet ./...
+      - name: Compile server
+        run: go build ./cmd/server
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Frontend
+    env:
+      VITE_APPROVED_PREVIEW: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+      - run: npm ci
+      - run: npm run test
+      - run: npm run build
