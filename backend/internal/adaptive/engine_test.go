@@ -2,6 +2,7 @@ package adaptive
 
 import (
 	"testing"
+	"strings"
 
 	"defineai-backend/internal/models"
 )
@@ -63,4 +64,11 @@ func TestBuildFinalEvaluation(t *testing.T) {
 	if len(finalEval.Strengths) == 0 || finalEval.Summary == "" {
 		t.Fatalf("expected non-empty strengths and summary")
 	}
+}
+
+func TestFollowUpDoesNotDisclosePrivateSignals(t *testing.T) {
+ q:=models.InterviewQuestion{Competency:"technical",ExpectedSignals:[]string{"confidential criterion XYZ"}}
+ e:=models.TurnEvaluation{MissingSignals:q.ExpectedSignals,TurnScore:35,WordCount:8}
+ followUp:=GenerateAdaptiveFollowUp(q,e,"Standard",false)
+ if !followUp.ShouldFollowUp || strings.Contains(followUp.Prompt,"confidential criterion XYZ"){t.Fatalf("unsafe follow-up: %+v",followUp)}
 }

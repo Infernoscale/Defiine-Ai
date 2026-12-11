@@ -92,7 +92,7 @@ func (s *Server) handleCreateInterview(w http.ResponseWriter, r *http.Request) {
 	var currentQ *models.InterviewQuestion
 	if !sess.ReadyToComplete && sess.CurrentQuestionIndex>=0 && sess.CurrentQuestionIndex<len(tpl.Questions) {
 		q := tpl.Questions[sess.CurrentQuestionIndex]
-		if sess.ActiveFollowUp!=nil{q.Prompt=sess.ActiveFollowUp.Prompt}
+		if sess.ActiveFollowUp!=nil{q.Prompt=candidateFollowUpPrompt(sess.ActiveFollowUp.Prompt)}
 		currentQ = &q
 	}
 
@@ -108,11 +108,17 @@ func (s *Server) handleCreateInterview(w http.ResponseWriter, r *http.Request) {
 }
 
 func safeQuestion(q *models.InterviewQuestion)*models.InterviewQuestion {if q==nil{return nil};copy:=*q;copy.ExpectedSignals=nil;return &copy}
+func candidateFollowUpPrompt(prompt string) string {
+ if strings.HasPrefix(prompt,"Follow-Up: You touched on useful context—could you go one level deeper on ") {
+  return "Follow-Up: Could you explain your approach in greater depth, including your reasoning, tradeoffs, and verification?"
+ }
+ return prompt
+}
 func safeSession(sess models.InterviewSession)models.InterviewSession {
  turns:=append([]models.TranscriptTurn(nil),sess.Turns...)
- for i:=range turns{turns[i].RubricSignal="";turns[i].FollowUpReason=""}
+ for i:=range turns{turns[i].RubricSignal="";turns[i].FollowUpReason="";if turns[i].IsFollowUp{turns[i].Question=candidateFollowUpPrompt(turns[i].Question)}}
  sess.Turns=turns
- if sess.ActiveFollowUp!=nil{copy:=*sess.ActiveFollowUp;copy.Reason="";sess.ActiveFollowUp=&copy}
+ if sess.ActiveFollowUp!=nil{copy:=*sess.ActiveFollowUp;copy.Reason="";copy.Prompt=candidateFollowUpPrompt(copy.Prompt);sess.ActiveFollowUp=&copy}
  return sess
 }
 func (s *Server) ownsInterview(w http.ResponseWriter,r *http.Request,ac authContext,id string)bool{
