@@ -82,6 +82,12 @@ type InterviewTemplate struct {
 	Responsibilities    []string            `json:"responsibilities,omitempty"`
 	Requirements        []string            `json:"requirements,omitempty"`
 	ApplicationDeadline string              `json:"applicationDeadline,omitempty"`
+	PostingStartDate string `json:"postingStartDate,omitempty"`
+	InternshipStartDate string `json:"internshipStartDate,omitempty"`
+	InternshipDurationWeeks int `json:"internshipDurationWeeks,omitempty"`
+	Closed bool `json:"closed,omitempty"`
+	HistoryHidden bool `json:"historyHidden,omitempty"`
+	JobLink string `json:"jobLink,omitempty"`
 	FollowUpDepth       string              `json:"followUpDepth"`
 	OpenPositions       int                 `json:"openPositions"`
 	Questions           []InterviewQuestion `json:"questions"`

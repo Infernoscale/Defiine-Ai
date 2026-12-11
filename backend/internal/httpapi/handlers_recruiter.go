@@ -88,6 +88,7 @@ func (s *Server) handleCreateOrUpdateRequisition(w http.ResponseWriter, r *http.
 	saved, isNew, err := s.store.UpsertTemplate(tpl,s.hiringScope(r)...)
 	if err != nil {
 		if errors.Is(err,store.ErrNotFound) {writeError(w,404,"template_not_found","Template not found.");return}
+		if errors.Is(err,store.ErrInvalidPosting) {writeError(w,400,"invalid_posting","Check posting dates, internship duration and job link.");return}
 		writeError(w, http.StatusInternalServerError, "requisition_create_failed", "Failed to create requisition.")
 		return
 	}
@@ -233,6 +234,7 @@ func (s *Server) handleRecruiterUpsertTemplate(w http.ResponseWriter, r *http.Re
 	saved, isNew, err := s.store.UpsertTemplate(tpl,s.hiringScope(r)...)
 	if err != nil {
 		if errors.Is(err,store.ErrNotFound) {writeError(w,404,"template_not_found","Template not found.");return}
+		if errors.Is(err,store.ErrInvalidPosting) {writeError(w,400,"invalid_posting","Check posting dates, internship duration and job link.");return}
 		writeError(w, http.StatusInternalServerError, "template_save_failed", "Failed to save template.")
 		return
 	}
@@ -250,6 +252,8 @@ func (s *Server) handleRecruiterDeleteTemplate(w http.ResponseWriter, r *http.Re
 	id := r.PathValue("id")
 	if err := s.store.DeleteTemplate(id,s.hiringScope(r)...); err != nil {
 		switch {
+		case errors.Is(err, store.ErrJobHasApplications):
+			writeError(w,http.StatusConflict,"job_has_applications","Close this posting to retain its applications and interview history.")
 		case errors.Is(err, store.ErrLastTemplate):
 			writeError(w, http.StatusBadRequest, "last_template", "Cannot delete the last remaining template.")
 		case errors.Is(err, store.ErrNotFound):

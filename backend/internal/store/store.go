@@ -1003,6 +1003,7 @@ func (s *Store) CreateScorecard(cand models.CandidateRecord) (models.CandidateRe
 
 // UpsertTemplate creates or updates an InterviewTemplate and returns (template, isNew, err).
 func (s *Store) UpsertTemplate(tpl models.InterviewTemplate, owner ...string) (models.InterviewTemplate, bool, error) {
+	if err:=validatePosting(tpl);err!=nil {return models.InterviewTemplate{},false,err}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1063,8 +1064,18 @@ func (s *Store) DeleteTemplate(id string, owner ...string) error {
 	if idx == -1 {
 		return ErrNotFound
 	}
+	if len(owner)>0 {
+		for _, application:=range s.candidates {
+			if application.RoleID==id {return ErrJobHasApplications}
+		}
+		for _, interview:=range s.interviews {
+			if interview.RoleID==id {return ErrJobHasApplications}
+		}
+	}
+	previous:=append([]models.InterviewTemplate(nil),s.templates...)
 	s.templates = append(s.templates[:idx], s.templates[idx+1:]...)
-	return s.persistLocked()
+	if err:=s.persistLocked();err!=nil {s.templates=previous;return err}
+	return nil
 }
 
 // UpdateRequisitionPositions updates openPositions for an existing templateId.

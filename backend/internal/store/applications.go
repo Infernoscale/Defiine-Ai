@@ -19,11 +19,11 @@ func (s *Store) ApplyForJob(user models.User, roleID string) (models.CandidateRe
 			break
 		}
 	}
-	if job == nil || job.OpenPositions <= 0 {
+	if job == nil || JobPostingState(*job,time.Now())!="active" {
 		return models.CandidateRecord{}, false, ErrNotFound
 	}
 	for _, c := range s.candidates {
-		if c.RoleID == roleID && strings.EqualFold(c.Email, user.Email) {
+		if c.RoleID == roleID && c.ApplicantID == user.ID {
 			return c, false, nil
 		}
 	}
