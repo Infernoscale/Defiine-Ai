@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { BadgeCheck, Bell, Briefcase, Building2, CalendarClock, ChartNoAxesColumn, CheckCircle2, Circle, Download, FileText, GraduationCap, Image as ImageIcon, Shield, SlidersHorizontal, UploadCloud, Pencil, Plus, Trash2, UserRound, Video, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { CreateGooglePasswordForm } from './CreateGooglePasswordForm';
 import { useProfile } from '../../context/ProfileContext';
 import { emptyCandidate, emptyCompany, emptyResult, newDegree, formatBytes, formatResult, gradeLimit, type AcademicResult, type CandidateDetails, type CompanyDetails, type DegreeRecord, type DegreeStatus, type GradeUnit, type ProfileFileKind } from '../../types/profile';
 import './profile.css';
@@ -398,6 +399,7 @@ export function ProfileSettings({ children, notifications, appearance, initialSe
   const { user } = useAuth();
   const recruiter = user?.role === 'recruiter';
   const accountProvider = user?.authProvider;
+  const hasPassword = user?.hasPassword ?? (accountProvider !== 'google' && accountProvider !== 'github');
   const [selectedSection, setSection] = useState<SettingsSection | undefined>(initialSection);
   const sections = recruiter ? companySections : [...candidateSections.slice(0, 1), ...careerSections, ...candidateSections.slice(1)];
   const menu = [
@@ -440,13 +442,14 @@ export function ProfileSettings({ children, notifications, appearance, initialSe
         {section === 'security' && <div className="profile-settings-group">
           <header><h2>Security</h2><p>Manage access to your account.</p></header>
           <div className="profile-security-row">
-            <div className="security-method"><Shield size={20} aria-hidden="true"/><div><strong>Sign-in method</strong><p>{accountProvider === 'google' ? 'Google' : accountProvider === 'github' ? 'GitHub' : 'Email and password'}</p></div></div>
-            {accountProvider !== 'google' && accountProvider !== 'github' && <Link
+            <div className="security-method"><Shield size={20} aria-hidden="true"/><div><strong>Sign-in method</strong><p>{accountProvider === 'google' ? (hasPassword ? 'Google and password' : 'Google') : accountProvider === 'github' ? (hasPassword ? 'GitHub and password' : 'GitHub') : 'Email and password'}</p></div></div>
+            {hasPassword && <Link
               to="/forgot-password"
               state={{ email: user?.email, returnTo: recruiter ? '/company?tab=settings' : '/candidate?tab=settings' }}
               className="profile-outline-button"
             >Reset password</Link>}
           </div>
+          {accountProvider === 'google' && !hasPassword && <CreateGooglePasswordForm/>}
         </div>}
         {section === 'interviews' && <div className="profile-settings-group">
           <header><h2>Interview settings</h2><p>Choose when interview prompts and responses are read aloud.</p></header>

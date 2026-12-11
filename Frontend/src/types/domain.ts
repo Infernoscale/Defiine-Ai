@@ -146,6 +146,7 @@ export interface AuthUser {
   role: UserRole;
   company?: string;
   authProvider?: string;
+  hasPassword?: boolean;
   verificationPending?: boolean;
   createdAt: string;
 }

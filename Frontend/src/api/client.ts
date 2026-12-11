@@ -422,3 +422,5 @@ export function fetchRecruiterCareerProfile(token: string, applicationId: string
 }
 
 export const cancelPendingRegistration = (token: string) => requestJSON<{ok:boolean}>('/api/auth/verification/cancel', {method:'POST',token,timeoutMs:20000});
+
+export const createGooglePassword = (token: string, password: string) => requestJSON<{ok:boolean}>('/api/auth/password/create', {method:'POST',token,body:JSON.stringify({password}),timeoutMs:20000});

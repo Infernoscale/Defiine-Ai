@@ -385,6 +385,7 @@ export function CandidateDashboardPage() {
 
         {/* Main Content */}
         <main className="workspace-content flex-1 px-4 py-7 sm:px-8 lg:px-10 max-w-[1440px] w-full mx-auto space-y-6" data-workspace-section={activeTab}>
+          {activeTab === 'dashboard' && user?.authProvider === 'google' && !user.hasPassword && <section className="profile-section"><h2>Add a password to your account</h2><p>Keep Google sign-in and optionally use your email and password.</p><button type="button" className="hero-cta hero-cta-primary" onClick={()=>{setSettingsSection('security');setActiveTab('settings');}}>Create password</button></section>}
           {applyToast && (
             <div className="flex items-center gap-2 rounded-2xl border border-[#c5a09b]/40 bg-white px-4 py-3 text-sm font-medium text-[#281a1c] shadow-xs">
               <CheckCircle2 className="h-4 w-4 text-[#aa2630]" aria-hidden="true" />
