@@ -23,6 +23,8 @@ export interface TranscriptTurn {
 
 export type CandidateStatus =
   | 'New'
+  | 'Screening passed'
+  | 'Hired'
   | 'AI Interviewed'
   | 'Shortlisted'
   | 'Advanced'

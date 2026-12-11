@@ -129,6 +129,8 @@ export type StatusLabel = CandidateStatus | 'Open' | 'Draft' | 'In review' | 'In
 
 const STATUS_STYLES: Record<StatusLabel, string> = {
   New: 'text-[#705b5d]',
+  'Screening passed': 'text-[#166534]',
+  Hired: 'text-[#166534]',
   'AI Interviewed': 'text-[#a54823]',
   Shortlisted: 'text-[#633469]',
   Advanced: 'text-[#166534]',

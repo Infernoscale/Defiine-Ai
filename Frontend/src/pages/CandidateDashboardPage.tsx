@@ -157,7 +157,7 @@ export function CandidateDashboardPage() {
   }, [templates, appliedRoleIds, myRecords]);
 
   const hasApplied = (id: string) => appliedJobs.some(job => job.id === id);
-  const upcomingJobs = appliedJobs.filter(job => { const record = myRecords.find(r => r.roleId === job.id); return !!record?.interviewSchedule && !record.interviewedAt && record.status !== 'Rejected'; });
+  const upcomingJobs = appliedJobs.filter(job => { const record = myRecords.find(r => r.roleId === job.id); return !!record?.interviewSchedule && !record.interviewedAt && record.status !== 'Rejected' && record.status !== 'Hired'; });
   const completedRecords = myRecords.filter(r => Boolean(r.interviewedAt));
   const kpis = useMemo(() => {
     const completed = myRecords.filter((c) => c.overallScore > 0);

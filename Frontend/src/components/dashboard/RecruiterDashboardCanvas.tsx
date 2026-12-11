@@ -12,6 +12,8 @@ const shortDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'sho
 const series = [{ label: 'Applications', style: 'solid' }, { label: 'Interviews completed', style: 'dashed' }] as const;
 const stages: { status: CandidateStatus; title: string; description: string; tone: Tone }[] = [
   { status: 'New', title: 'Pending review', description: 'New applications', tone: 'warning' },
+  { status: 'Screening passed', title: 'Screening passed', description:'Reviewed by hiring team',tone:'positive' },
+  { status: 'Hired', title: 'Hired', description:'Final hiring decision',tone:'positive' },
   { status: 'AI Interviewed', title: 'AI interviewed', description: 'Awaiting a decision', tone: 'neutral' },
   { status: 'Shortlisted', title: 'Shortlisted', description: 'Qualified for review', tone: 'positive' },
   { status: 'Advanced', title: 'Advanced', description: 'Moved to next stage', tone: 'positive' },

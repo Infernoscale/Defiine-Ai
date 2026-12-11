@@ -32,6 +32,8 @@ type SortKey = 'score-desc' | 'score-asc' | 'date-desc' | 'date-asc';
 const STATUS_OPTIONS: StatusFilter[] = [
   'All',
   'New',
+  'Screening passed',
+  'Hired',
   'AI Interviewed',
   'Shortlisted',
   'Advanced',
@@ -120,6 +122,8 @@ export function CandidateTable({
     const counts: Record<StatusFilter, number> = {
       All: candidates.length,
       New: 0,
+      'Screening passed':0,
+      Hired:0,
       'AI Interviewed': 0,
       Shortlisted: 0,
       Advanced: 0,

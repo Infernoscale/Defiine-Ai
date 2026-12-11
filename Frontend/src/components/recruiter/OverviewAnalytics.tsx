@@ -43,6 +43,8 @@ interface OverviewAnalyticsProps {
 
 const STATUS_CHART_COLORS: Record<CandidateStatus, string> = {
   New: '#eee5e2',
+  'Screening passed':'#9a9a9a',
+  Hired:'#39764a',
   'AI Interviewed': '#c5a09b',
   Shortlisted: '#d1876d',
   Advanced: '#281a1c',
@@ -166,6 +168,8 @@ export function OverviewAnalytics({
   const statusDistributionData = useMemo(() => {
     const statuses: CandidateStatus[] = [
       'New',
+      'Screening passed',
+      'Hired',
       'AI Interviewed',
       'Shortlisted',
       'Advanced',
