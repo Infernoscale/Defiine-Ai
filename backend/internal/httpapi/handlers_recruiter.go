@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"mime"
+	"time"
 	"strings"
 
 	"defineai-backend/internal/models"
+	"defineai-backend/internal/profile"
 	"defineai-backend/internal/store"
 )
 
@@ -320,6 +323,10 @@ func (s *Server) handleRecruiterCareerProfile(w http.ResponseWriter, r *http.Req
 	var shared *models.SharedCareerProfile
 	if details := account.Candidate; details != nil && details.ShareCareerProfile {
 		shared = &models.SharedCareerProfile{CareerProfile: details.CareerProfile, College: details.College, Degree: details.Degree}
+		if details.ShareDocuments {
+			shared.Photo=account.Photo
+			shared.Resume=account.Resume
+		}
 		if details.ShareLinks {
 			shared.Links = details.Links
 			shared.CustomLinks = details.CustomLinks
@@ -327,4 +334,23 @@ func (s *Server) handleRecruiterCareerProfile(w http.ResponseWriter, r *http.Req
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"profile": shared})
+}
+
+func (s *Server) handleRecruiterSharedFile(w http.ResponseWriter,r *http.Request) {
+	recruiter,ok:=s.profileUser(w,r)
+	if !ok {return}
+	if recruiter.Role!="recruiter" {writeError(w,403,"forbidden","Recruiter role is required.");return}
+	applicant,permitted:=s.store.CareerProfileApplicant(recruiter.ID,r.PathValue("id"))
+	if !permitted {profileError(w,profile.ErrNotFound);return}
+	kind:=r.PathValue("kind")
+	meta,file,err:=s.profiles.OpenShared(r.Context(),applicant,kind)
+	if err!=nil {profileError(w,err);return}
+	defer file.Close()
+	mode:="attachment"
+	if kind=="photo" {mode="inline"}
+	w.Header().Set("Content-Type",meta.ContentType)
+	w.Header().Set("Content-Disposition",mime.FormatMediaType(mode,map[string]string{"filename":meta.Name}))
+	w.Header().Set("X-Content-Type-Options","nosniff")
+	w.Header().Set("Content-Security-Policy","default-src 'none'; sandbox")
+	http.ServeContent(w,r,meta.Name,time.Time{},file)
 }

@@ -125,6 +125,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("PATCH /api/recruiter/requisitions/{id}", s.handlePatchRequisition)
 	s.mux.HandleFunc("GET /api/recruiter/candidates", s.handleListCandidates)
  s.mux.HandleFunc("GET /api/recruiter/candidates/{id}/career-profile", s.handleRecruiterCareerProfile)
+ s.mux.HandleFunc("GET /api/recruiter/candidates/{id}/files/{kind}", s.handleRecruiterSharedFile)
 	s.mux.HandleFunc("PATCH /api/recruiter/candidates/{id}", s.handlePatchCandidate)
  s.mux.HandleFunc("PUT /api/recruiter/candidates/{id}/schedule",s.handleScheduleInterview)
 	s.mux.HandleFunc("GET /api/recruiter/scorecards", s.handleListScorecards)

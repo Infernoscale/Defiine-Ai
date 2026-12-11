@@ -363,12 +363,24 @@ func (s *Service) Upload(ctx context.Context, u models.User, kind, name string, 
 }
 
 func (s *Service) Open(ctx context.Context, u models.User, kind string) (models.ProfileFile, io.ReadSeekCloser, error) {
+	return s.openFile(ctx,u,kind,false)
+}
+
+// OpenShared reads only photo and résumé when the candidate explicitly permits
+// sharing documents. The caller must separately validate the application owner.
+func (s *Service) OpenShared(ctx context.Context, u models.User, kind string) (models.ProfileFile, io.ReadSeekCloser, error) {
+	if u.Role!="candidate" || (kind!="photo" && kind!="resume") {return models.ProfileFile{},nil,ErrNotFound}
+	return s.openFile(ctx,u,kind,true)
+}
+
+func (s *Service) openFile(ctx context.Context, u models.User, kind string, shared bool) (models.ProfileFile, io.ReadSeekCloser, error) {
 	unlock := s.lock(u)
 	defer unlock()
 	p, err := s.get(ctx, u)
 	if err != nil {
 		return models.ProfileFile{}, nil, err
 	}
+	if shared && (p.Candidate==nil || !p.Candidate.ShareCareerProfile || !p.Candidate.ShareDocuments) {return models.ProfileFile{},nil,ErrNotFound}
 	slot, _, err := fileSlot(&p, kind)
 	if err != nil {
 		return models.ProfileFile{}, nil, err

@@ -2,6 +2,11 @@ package httpapi
 
 import (
 	"encoding/json"
+	"bytes"
+	"image"
+	"image/png"
+	"mime/multipart"
+	"net/http/httptest"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -22,7 +27,9 @@ func TestCareerProfileSharingIsLimitedToTheApplicationOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := NewServer(st, Config{StrictAuth: true, Profiles: profile.NewService(repo, profile.UnavailableBlobs{})}).Handler()
+	blobs,err:=profile.NewDiskBlobs(filepath.Join(root,"files"))
+	if err!=nil {t.Fatal(err)}
+	server := NewServer(st, Config{StrictAuth: true, Profiles: profile.NewService(repo, blobs)}).Handler()
 	register := func(email, role string) string {
 		t.Helper()
 		response := doJSON(t, server, http.MethodPost, "/api/auth/register", "", map[string]string{
@@ -50,10 +57,10 @@ func TestCareerProfileSharingIsLimitedToTheApplicationOwner(t *testing.T) {
 		t.Fatalf("application failed: %d %s", applied.Code, applied.Body.String())
 	}
 	path := "/api/recruiter/candidates/" + result.Candidate.ID + "/career-profile"
-	save := func(share, shareLinks bool) {
+	save := func(share, shareLinks, shareDocuments bool) {
 		t.Helper()
 		response := doJSON(t, server, http.MethodPut, "/api/profile", candidate, map[string]any{"candidate": models.CandidateDetails{
-			Address: "private street address", DateOfBirth: "2000-01-01", ShareCareerProfile: share, ShareLinks: shareLinks,
+			Address: "private street address", DateOfBirth: "2000-01-01", ShareCareerProfile: share, ShareLinks: shareLinks, ShareDocuments:shareDocuments,
 			Links: map[string]string{"linkedin":"https://example.test/professional"},
 			CustomLinks: []models.ProfileLink{{Label:"Portfolio",URL:"https://example.test/portfolio"}},
 			CareerProfile: models.CareerProfile{
@@ -65,7 +72,29 @@ func TestCareerProfileSharingIsLimitedToTheApplicationOwner(t *testing.T) {
 			t.Fatalf("profile save failed: %d %s", response.Code, response.Body.String())
 		}
 	}
-	save(true, true)
+	save(true, true, false)
+	upload:=func(kind,name string,data []byte){
+		t.Helper()
+		var body bytes.Buffer
+		writer:=multipart.NewWriter(&body)
+		part,err:=writer.CreateFormFile("file",name)
+		if err!=nil {t.Fatal(err)}
+		if _,err=part.Write(data);err!=nil {t.Fatal(err)}
+		if err=writer.Close();err!=nil {t.Fatal(err)}
+		req:=httptest.NewRequest(http.MethodPut,"/api/profile/files/"+kind,&body)
+		req.Header.Set("Authorization","Bearer "+candidate)
+		req.Header.Set("Content-Type",writer.FormDataContentType())
+		rec:=httptest.NewRecorder()
+		server.ServeHTTP(rec,req)
+		if rec.Code!=200 {t.Fatalf("upload %s: %d %s",kind,rec.Code,rec.Body.String())}
+	}
+	pdf:=[]byte("%PDF-1.7\nSample\n%%EOF\n")
+	upload("resume","shared.pdf",pdf)
+	var img bytes.Buffer
+	if err:=png.Encode(&img,image.NewRGBA(image.Rect(0,0,8,8)));err!=nil {t.Fatal(err)}
+	upload("photo","shared.png",img.Bytes())
+	files:=strings.TrimSuffix(path,"career-profile")+"files/"
+	if r:=doJSON(t,server,http.MethodGet,files+"resume",owner,nil);r.Code!=404 {t.Fatalf("unshared file status %d",r.Code)}
 	response := doJSON(t, server, http.MethodGet, path, owner, nil)
 	body := response.Body.String()
 	if response.Code != http.StatusOK || !strings.Contains(body, "Platform developer") || !strings.Contains(body, "Cloud fundamentals") || !strings.Contains(body,"https://example.test/professional") || !strings.Contains(body,"https://example.test/portfolio") ||
@@ -76,12 +105,23 @@ func TestCareerProfileSharingIsLimitedToTheApplicationOwner(t *testing.T) {
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"profile":null`) {
 		t.Fatalf("another recruiter received the profile: %d %s", response.Code, response.Body.String())
 	}
-	save(true, false)
+	save(true, false, true)
 	response = doJSON(t, server, http.MethodGet, path, owner, nil)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Platform developer") || strings.Contains(response.Body.String(),"https://example.test/") {
 		t.Fatalf("private links were exposed: %d %s",response.Code,response.Body.String())
 	}
-	save(false, true)
+	for _,kind:=range []string{"resume","photo"} {
+		r:=doJSON(t,server,http.MethodGet,files+kind,owner,nil)
+		if r.Code!=200 {t.Fatalf("shared %s: %d %s",kind,r.Code,r.Body.String())}
+		if r.Header().Get("Cache-Control")!="no-store" {t.Fatal("private file is cacheable")}
+		if kind=="resume" && !bytes.Equal(r.Body.Bytes(),pdf) {t.Fatal("wrong resume contents")}
+		if r:=doJSON(t,server,http.MethodGet,files+kind,other,nil);r.Code!=404 {t.Fatalf("unrelated recruiter received file: %d",r.Code)}
+		if r:=doJSON(t,server,http.MethodGet,files+kind,candidate,nil);r.Code!=403 {t.Fatalf("candidate used recruiter file endpoint: %d",r.Code)}
+	}
+	if r:=doJSON(t,server,http.MethodGet,files+"cover",owner,nil);r.Code!=404 {t.Fatal("non-shared file kind accessible")}
+	if strings.Contains(response.Body.String(),"\"key\"")||!strings.Contains(response.Body.String(),"shared.pdf"){t.Fatalf("invalid public file metadata: %s",response.Body.String())}
+	save(false, true, true)
+	if r:=doJSON(t,server,http.MethodGet,files+"resume",owner,nil);r.Code!=404 {t.Fatal("revoked file still accessible")}
 	response = doJSON(t, server, http.MethodGet, path, owner, nil)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"profile":null`) {
 		t.Fatalf("revoked profile remained visible: %d %s", response.Code, response.Body.String())

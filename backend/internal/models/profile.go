@@ -52,6 +52,8 @@ type ProfileLink struct {
 }
 
 type SharedCareerProfile struct {
+	Photo *ProfileFile `json:"photo,omitempty"`
+	Resume *ProfileFile `json:"resume,omitempty"`
 	CareerProfile
 	College string `json:"college,omitempty"`
 	Degree  string `json:"degree,omitempty"`
@@ -63,6 +65,7 @@ type CandidateDetails struct {
 	CareerProfile
 	ShareCareerProfile              bool             `json:"shareCareerProfile,omitempty"`
 	ShareLinks bool `json:"shareLinks,omitempty"`
+	ShareDocuments bool `json:"shareDocuments,omitempty"`
 	Links map[string]string `json:"links,omitempty"`
 	CustomLinks []ProfileLink `json:"customLinks,omitempty"`
 	School                          string           `json:"school"`
