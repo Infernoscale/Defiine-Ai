@@ -50,10 +50,12 @@ func TestCareerProfileSharingIsLimitedToTheApplicationOwner(t *testing.T) {
 		t.Fatalf("application failed: %d %s", applied.Code, applied.Body.String())
 	}
 	path := "/api/recruiter/candidates/" + result.Candidate.ID + "/career-profile"
-	save := func(share bool) {
+	save := func(share, shareLinks bool) {
 		t.Helper()
 		response := doJSON(t, server, http.MethodPut, "/api/profile", candidate, map[string]any{"candidate": models.CandidateDetails{
-			Address: "private street address", DateOfBirth: "2000-01-01", ShareCareerProfile: share,
+			Address: "private street address", DateOfBirth: "2000-01-01", ShareCareerProfile: share, ShareLinks: shareLinks,
+			Links: map[string]string{"linkedin":"https://example.test/professional"},
+			CustomLinks: []models.ProfileLink{{Label:"Portfolio",URL:"https://example.test/portfolio"}},
 			CareerProfile: models.CareerProfile{
 				Headline: "Platform developer", Experience: []models.WorkExperience{{ID: "one", Title: "Engineer", Company: "Example", StartMonth: "2023-02"}},
 				Certifications: []models.Certification{{ID: "two", Name: "Cloud fundamentals", Issuer: "Example Learning", IssuedMonth: "2024-03"}},
@@ -63,10 +65,10 @@ func TestCareerProfileSharingIsLimitedToTheApplicationOwner(t *testing.T) {
 			t.Fatalf("profile save failed: %d %s", response.Code, response.Body.String())
 		}
 	}
-	save(true)
+	save(true, true)
 	response := doJSON(t, server, http.MethodGet, path, owner, nil)
 	body := response.Body.String()
-	if response.Code != http.StatusOK || !strings.Contains(body, "Platform developer") || !strings.Contains(body, "Cloud fundamentals") ||
+	if response.Code != http.StatusOK || !strings.Contains(body, "Platform developer") || !strings.Contains(body, "Cloud fundamentals") || !strings.Contains(body,"https://example.test/professional") || !strings.Contains(body,"https://example.test/portfolio") ||
 		strings.Contains(body, "dateOfBirth") || strings.Contains(body, "private street address") {
 		t.Fatalf("unexpected shared profile: %d %s", response.Code, body)
 	}
@@ -74,7 +76,12 @@ func TestCareerProfileSharingIsLimitedToTheApplicationOwner(t *testing.T) {
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"profile":null`) {
 		t.Fatalf("another recruiter received the profile: %d %s", response.Code, response.Body.String())
 	}
-	save(false)
+	save(true, false)
+	response = doJSON(t, server, http.MethodGet, path, owner, nil)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Platform developer") || strings.Contains(response.Body.String(),"https://example.test/") {
+		t.Fatalf("private links were exposed: %d %s",response.Code,response.Body.String())
+	}
+	save(false, true)
 	response = doJSON(t, server, http.MethodGet, path, owner, nil)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"profile":null`) {
 		t.Fatalf("revoked profile remained visible: %d %s", response.Code, response.Body.String())

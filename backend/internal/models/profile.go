@@ -46,15 +46,25 @@ type CareerProfile struct {
 	Certifications []Certification  `json:"certifications,omitempty"`
 }
 
+type ProfileLink struct {
+	Label string `json:"label"`
+	URL string `json:"url"`
+}
+
 type SharedCareerProfile struct {
 	CareerProfile
 	College string `json:"college,omitempty"`
 	Degree  string `json:"degree,omitempty"`
+	Links map[string]string `json:"links,omitempty"`
+	CustomLinks []ProfileLink `json:"customLinks,omitempty"`
 }
 
 type CandidateDetails struct {
 	CareerProfile
 	ShareCareerProfile              bool             `json:"shareCareerProfile,omitempty"`
+	ShareLinks bool `json:"shareLinks,omitempty"`
+	Links map[string]string `json:"links,omitempty"`
+	CustomLinks []ProfileLink `json:"customLinks,omitempty"`
 	School                          string           `json:"school"`
 	HigherSecondarySchool           string           `json:"higherSecondarySchool"`
 	College                         string           `json:"college"`
@@ -87,6 +97,7 @@ type CompanyDetails struct {
 	Address     string            `json:"address,omitempty"`
 	Website     string            `json:"website"`
 	Links       map[string]string `json:"links,omitempty"`
+	CustomLinks []ProfileLink `json:"customLinks,omitempty"`
 	Size        string            `json:"size"`
 	Description string            `json:"description"`
 }

@@ -132,7 +132,7 @@ func validateDegree(d *models.DegreeRecord) bool {
 	return true
 }
 func validateDetails(d *models.CandidateDetails) error {
-	if d == nil || !validateCareer(&d.CareerProfile) {
+	if d == nil || !validateCareer(&d.CareerProfile) || !validateProfileLinks(d.Links, d.CustomLinks) {
 		return ErrInvalid
 	}
 	if d.UndergraduateStatus != "" && !validateDegree(&models.DegreeRecord{ID: "ug", Institution: d.College, Name: d.Degree, Status: d.UndergraduateStatus, TotalSemesters: d.UndergraduateTotalSemesters, CompletedSemesters: d.UndergraduateCompletedSemesters, Overall: d.Graduation, Semesters: d.Semesters}) {
@@ -217,16 +217,8 @@ func (s *Service) Update(ctx context.Context, u models.User, details *models.Can
 				return p, ErrInvalid
 			}
 		}
-		for k, v := range c.Links {
-			if len(k) > 40 || len(v) > 240 {
-				return p, ErrInvalid
-			}
-			if v != "" {
-				uri, e := url.Parse(v)
-				if e != nil || uri.Host == "" || uri.User != nil || (uri.Scheme != "https" && uri.Scheme != "http") {
-					return p, ErrInvalid
-				}
-			}
+		if !validateProfileLinks(c.Links, c.CustomLinks) {
+			return p, ErrInvalid
 		}
 		p.Company = c
 	}

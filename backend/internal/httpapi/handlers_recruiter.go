@@ -308,6 +308,10 @@ func (s *Server) handleRecruiterCareerProfile(w http.ResponseWriter, r *http.Req
 	var shared *models.SharedCareerProfile
 	if details := account.Candidate; details != nil && details.ShareCareerProfile {
 		shared = &models.SharedCareerProfile{CareerProfile: details.CareerProfile, College: details.College, Degree: details.Degree}
+		if details.ShareLinks {
+			shared.Links = details.Links
+			shared.CustomLinks = details.CustomLinks
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"profile": shared})
