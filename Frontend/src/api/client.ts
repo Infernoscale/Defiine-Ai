@@ -437,3 +437,13 @@ export async function fetchRecruiterSharedFile(token: string, applicationId: str
 export interface JobActivity {saved:string[];recent:string[]}
 export const fetchJobActivity=(token:string,signal:AbortSignal)=>requestJSON<JobActivity>('/api/candidate/job-activity',{token,signal});
 export const updateJobActivity=(token:string,id:string,patch:{saved?:boolean;viewed?:boolean})=>requestJSON<JobActivity>('/api/candidate/job-activity/'+encodeURIComponent(id),{method:'PUT',token,body:JSON.stringify(patch)});
+
+export interface JobCompanyProfile { name:string;company:import('../types/profile').CompanyDetails;hasLogo:boolean }
+export const fetchJobCompany=(token:string,id:string,signal:AbortSignal)=>requestJSON<JobCompanyProfile>('/api/candidate/jobs/'+encodeURIComponent(id)+'/company',{token,signal});
+export async function fetchJobCompanyLogo(token:string,id:string,signal:AbortSignal):Promise<Blob>{
+ const res=await fetch(API_BASE+'/api/candidate/jobs/'+encodeURIComponent(id)+'/company/logo',{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
+ if(!res.ok)throw new ApiError(res.status,'logo_unavailable','Company logo unavailable.');
+ const blob=await res.blob();
+ if(!['image/png','image/jpeg'].includes(blob.type))throw new ApiError(415,'file_type','Unexpected logo format.');
+ return blob;
+}
