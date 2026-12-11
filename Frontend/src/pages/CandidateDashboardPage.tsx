@@ -944,7 +944,7 @@ export function CandidateDashboardPage() {
           {activeTab==='notifications'&&<WorkspaceNotifications records={myRecords} recruiter={false} onOpen={record=>{setSelectedJob(templates.find(t=>t.id===record.roleId)||null);setActiveTab('applied');}}/>}
           {activeTab==='support'&&<WorkspaceSupport name={user?.name??''} email={user?.email??''} preview={import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token?.startsWith('preview-')===true}/>}
           {activeTab === 'settings' && (
-            <ProfileSettings initialSection={settingsSection} appearance={appearance} notifications={<WorkspaceNotifications records={myRecords} recruiter={false} onOpen={()=>setActiveTab('applied')} embedded/>}>
+            <ProfileSettings initialSection={settingsSection} appearance={appearance} notifications={<WorkspaceNotifications records={myRecords} recruiter={false} onOpen={record=>{setSelectedJob(templates.find(t=>t.id===record.roleId)||null);setReviewJob(null);setActiveInterviewJob(null);setActiveTab('applied');}} embedded/>}>
                 <AgentAnimationPreference userId={user?.id||''}/>
                 <label className="profile-preference-row">
                   <div>

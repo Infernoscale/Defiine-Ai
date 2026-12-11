@@ -18,6 +18,7 @@ export function BrowseJobs({jobs,allJobs,token,userId,hasApplied,onApply,formatS
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [loaded,setLoaded]=useState(false);
+ const [retry,setRetry]=useState(0);
  const split=useRef<HTMLDivElement>(null);
  const session=useRef(token);session.current=token;
  const preview=import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token.startsWith('preview-');
@@ -29,7 +30,7 @@ export function BrowseJobs({jobs,allJobs,token,userId,hasApplied,onApply,formatS
   const controller=new AbortController();
   fetchJobActivity(token,controller.signal).then(data=>{if(!controller.signal.aborted){setActivity(data);setLoaded(true);}}).catch(err=>{if(!controller.signal.aborted)setError(err instanceof Error?err.message:'Unable to retrieve saved jobs.');});
   return()=>controller.abort();
- },[token,preview,key]);
+ },[token,preview,key,retry]);
  const change=async(id:string,patch:{saved?:boolean;viewed?:boolean})=>{
   if(!loaded||busy)return;
   setBusy(true);setError('');
@@ -55,7 +56,7 @@ export function BrowseJobs({jobs,allJobs,token,userId,hasApplied,onApply,formatS
   <div className="browse-jobs-tools"><nav className="workspace-pipeline-tabs" aria-label="Job collection">
     {([['open','Open jobs'],['saved','Saved jobs'],['recent','Recently viewed']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={view===id} onClick={()=>setView(id)}>{label}{id==='saved'&&<span> ({activity.saved.length})</span>}</button>)}
   </nav><label>Work mode <select value={mode} onChange={e=>setMode(e.target.value)}><option value="all">All locations</option>{['Remote','Hybrid','On-site'].map(m=><option key={m}>{m}</option>)}</select></label></div>
-  {error&&<p role="alert" className="profile-error">{error}</p>}
+  {error&&<p role="alert" className="profile-error">{error} {!loaded&&<button type="button" className="profile-text-button" onClick={()=>setRetry(v=>v+1)}>Retry</button>}</p>}
   <div ref={split} className="browse-jobs-split" style={{'--job-list-width':width+'%'} as CSSProperties}>
    <div className="browse-jobs-list"><header><strong>{visible.length} {visible.length===1?'job':'jobs'}</strong><small>{view==='open'?'Open opportunities':view==='saved'?'Your saved roles':'Recently opened roles'}</small></header>
     {visible.length===0&&<p className="browse-jobs-empty">No jobs in this view.</p>}

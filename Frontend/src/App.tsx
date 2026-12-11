@@ -222,7 +222,7 @@ export default function App() {
   if(pathname==='/signup'&&hasPendingGitHubLink(location.search))return <GitHubLinkCallback/>;
   if(isAuthenticated&&user?.verificationPending&&!verificationRoute&&!authUtility)return <Navigate to="/verify-email" replace/>;
   if(isAuthenticated&&user&&!workspaceRoute&&!authUtility&&!verificationRoute)return <Navigate to={user.role==='recruiter'?'/company':'/candidate'} replace/>;
-  if(!isAuthenticated&&workspaceRoute)return <Navigate to={'/login?role='+(pathname.startsWith('/company')?'recruiter':'candidate')} replace/>;
+  if(!isAuthenticated&&workspaceRoute)return <Navigate to="/login" replace/>;
   return (
     <AppErrorBoundary>
       <ScrollToTopOrHash />

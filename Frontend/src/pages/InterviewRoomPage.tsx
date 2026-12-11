@@ -25,6 +25,7 @@ import { DefineLogo, GradientButton } from '../components/layout/BrandPrimitives
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import type { TranscriptTurn } from '../types/domain';
+import {CandidateAvatar} from '../components/profile/ImageFraming';
 import { readAgentAnimation } from '../components/interview/AgentAnimationPreference';
 
 type PermissionState = 'pending' | 'granted' | 'denied';
@@ -113,7 +114,7 @@ export function InterviewRoomPage() {
 
   useEffect(() => {
     if (!isAuthLoading && !isAuthenticated) {
-      navigate('/login?role=candidate', { replace: true });
+      navigate('/login', { replace: true });
     }
   }, [isAuthLoading, isAuthenticated, navigate]);
 
@@ -547,7 +548,7 @@ export function InterviewRoomPage() {
                 </article>
                 <article className="call-video-tile">
                   <video ref={videoRef} autoPlay muted playsInline className={camStatus==='granted'&&!cameraOff?'call-video-feed':'hidden'}/>
-                  {(camStatus!=='granted'||cameraOff)&&<div className="call-camera-placeholder"><span className="call-candidate-avatar">{(user?.name||'Candidate').charAt(0).toUpperCase()}</span><p>{cameraOff?'Camera off':activeSample?'Camera preview':'Camera unavailable'}</p></div>}
+                  {(camStatus!=='granted'||cameraOff)&&<div className="call-camera-placeholder"><CandidateAvatar className="call-candidate-avatar" fallback={(user?.name||'Candidate').charAt(0).toUpperCase()}/><p>{cameraOff?'Camera off':activeSample?'Camera preview':'Camera unavailable'}</p></div>}
                   <div className="call-tile-caption"><span>{user?.name||'Candidate'} <small>· You</small></span>{micMuted?<MicOff size={17} aria-label="Microphone muted"/>:<Mic size={17} aria-label="Microphone control"/>}</div>
                 </article>
                 {activeSample&&showRecruiterPreview&&<article className="call-video-tile call-recruiter-preview" aria-label="Recruiter tile design preview">

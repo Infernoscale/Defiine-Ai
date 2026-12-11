@@ -1,6 +1,6 @@
 # Define.ai Engineering & Anti-Slop Rules
 
-Project: Define.ai (`OrixkDef`), a full-stack AI hiring and interviewing platform. This checkout is the frontend comparison preview; do not infer that the backend is present here.
+Project: Define.ai (`OrixkDef`), a full-stack AI hiring and interviewing platform. This is the full-stack application checkout. Keep live application behavior separate from explicit design previews.
 
 ## Design and scope
 - Preserve existing design system, palette, typography, spacing, layout, assets, icons, and copy unless the user explicitly requests a change. No generic SaaS templates, neon/purple-blue gradients, unrequested dark mode or glassmorphism.
@@ -9,10 +9,15 @@ Project: Define.ai (`OrixkDef`), a full-stack AI hiring and interviewing platfor
 
 - All sentence-style headings and copy must use uniform typography and color. Do not highlight individual words with colored text, gradients, decorative underlines, or cursive/italic emphasis. Prominent underlines animate from a visible partial line to the full text width on hover and keyboard focus. They are for text links only, especially Learn more, never filled/outlined action buttons; navigation may have its separate active indicator.
 
+## Team ownership boundary
+- The frontend/backend/UI/UX team owns application interfaces, auth, data persistence, recruitment workflows and integration adapters only.
+- The AI team owns adaptive question generation, prompts, rubrics, scoring and evaluation, ATS/resume extraction, bot logic, speech processing, model integrations and recording/media implementation. Do not edit those internals, create substitute engines, or simulate live results. Flag integration issues to the owning team.
+- Keep optional remote participation UI explicitly unavailable until a real media service is connected. Preserve the existing API contracts.
+
 ## Architecture
 - Frontend: React, TypeScript, Vite, Tailwind, Vitest. API calls in `Frontend/src/api/client.ts`; auth state in `Frontend/src/context/AuthContext.tsx`; platform/interview/candidate state in `Frontend/src/context/PlatformContext.tsx` (paths use `src/` in this frontend-only checkout).
 - Never hardcode fake or mock runtime API responses when a backend endpoint exists.
-- Backend: Go net/http, `cmd/server/main.go`, `internal/httpapi/`, `internal/store/`. Persistence: `internal/store/store.go` and `internal/store/dynamo.go`, DynamoDB table `defineai_state` in `ap-south-1` with local `data/store.json` mirror.
+- Backend: Go net/http, `cmd/server/main.go`, `internal/httpapi/`, `internal/store/`. Persistence: `internal/store/store.go` and `internal/store/dynamo.go`, configured DynamoDB tables in `ap-south-1` with local `data/store.json` mirror; private media uses the configured S3 bucket.
 - Preserve email/password auth, real Google OAuth (`/api/auth/google/*`), real GitHub OAuth (`/api/auth/github/*`), and mismatch errors `oauth_account_google` / `oauth_account_github`.
 
 ## Safety
