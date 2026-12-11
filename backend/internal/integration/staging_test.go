@@ -85,7 +85,9 @@ func TestStagingAWS(t *testing.T){
   // Valid one-pixel PNG; never upload real candidate data.
   payload:=[]byte{137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,8,215,99,96,96,96,248,15,0,1,4,1,0,95,229,195,75,0,0,0,0,73,69,78,68,174,66,96,130}
   if err=blobs.Put(ctx,key,bytes.NewReader(payload));err!=nil{t.Fatal("private object upload failed")}
+  deleted:=false
   t.Cleanup(func(){
+   if deleted{return}
    cleanup,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()
    if err:=blobs.Delete(cleanup,key);err!=nil{t.Error("test object cleanup failed")}
   })
@@ -104,6 +106,7 @@ func TestStagingAWS(t *testing.T){
   resp,err=transport.Do(req);if err!=nil{t.Fatal("unsigned access check failed")};resp.Body.Close()
   if resp.StatusCode!=403{t.Fatalf("expected unsigned access denial; got HTTP %d",resp.StatusCode)}
   if err=blobs.Delete(ctx,key);err!=nil{t.Fatal("delete failed")}
+  deleted=true
   if file,err=blobs.Open(ctx,key);!errors.Is(err,profile.ErrNotFound){
    if file!=nil{file.Close()};t.Fatal("deleted object did not return not found (check staging permissions)")
   }
