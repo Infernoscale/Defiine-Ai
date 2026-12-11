@@ -6,6 +6,7 @@ import type { AccountProfile, SharedCareerProfile } from '../../types/profile';
 import { RecordAvatar } from './RecordAvatar';
 import { SharedCandidateResume } from './SharedCandidateResume';
 import './candidate-review.css';
+import {ApplicationJourney} from '../dashboard/ApplicationJourney';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -425,6 +426,7 @@ export function CandidateScorecardDrawer({
               {tab==='applications' && <section className="career-review-panel"><h3>Applications with your hiring team</h3>
                 <div className="candidate-review-history">{related.map(a=><button type="button" key={a.id} aria-current={a.id===candidate.id?'true':undefined} onClick={()=>onSelectApplication(a.id)}><span><strong>{a.roleTitle}</strong><small>Applied {new Date(a.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</small></span><StatusPill status={a.status}/></button>)}</div>
                 <dl className="candidate-review-dates"><div><dt>Applied</dt><dd>{new Date(candidate.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</dd></div><div><dt>Current status</dt><dd>{candidate.status}</dd></div></dl>
+                <ApplicationJourney record={candidate}/>
               </section>}
               {tab==='scorecard' && <>
               <div className="career-review-analytics">

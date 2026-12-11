@@ -30,7 +30,10 @@ export type CandidateStatus =
 
 export interface InterviewSchedule { startsAt: string; durationMinutes: number }
 
+export interface ApplicationEvent { kind:'applied'|'scheduled'|'rescheduled'|'completed'|'status'; at:string; status?:CandidateStatus; startsAt?:string }
+
 export interface CandidateRecord {
+  events?: ApplicationEvent[];
   applicantId?: string;
   hiringOwnerId?: string;
   id: string;

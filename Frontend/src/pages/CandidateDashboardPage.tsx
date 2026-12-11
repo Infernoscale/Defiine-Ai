@@ -34,6 +34,7 @@ import type { InterviewTemplate, TranscriptTurn } from '../types/domain';
 import {jobPostingState,safeJobLink} from '../utils/jobPosting';
 import { BrowseJobs } from '../components/dashboard/BrowseJobs';
 import { ApplicationReview } from '../components/dashboard/ApplicationReview';
+import {ApplicationJourney} from '../components/dashboard/ApplicationJourney';
 
 type CandidateTab =
   | 'dashboard'
@@ -522,6 +523,7 @@ export function CandidateDashboardPage() {
                 </GradientButton>
               </div>
 
+              {myRecords.filter(r=>r.roleId===selectedJob.id).map(record=><ApplicationJourney key={record.id} record={record}/>)}
               {/* 2-Column Full Job Detail View (Questions hidden from candidates) */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 items-start">
                 {/* Left Main Details Card */}
@@ -790,9 +792,9 @@ export function CandidateDashboardPage() {
                               className="hover:bg-[#fcf9f7] transition-colors cursor-pointer"
                             >
                               <td className="px-6 py-4">
-                                <p className="font-semibold text-[#281a1c]">
+                                <button type="button" className="font-semibold text-[#281a1c] text-left hover:underline" onClick={e=>{e.stopPropagation();setSelectedJob(job);}} aria-label={'View application for '+job.roleTitle}>
                                   {job.roleTitle}
-                                </p>
+                                </button>
                                 <p className="text-xs text-[#705b5d]">
                                   {job.department} · {job.location}
                                 </p>
@@ -937,7 +939,7 @@ export function CandidateDashboardPage() {
             <ProfileSummary onEdit={section => { setSettingsSection(section); setActiveTab('settings'); }} activity={kpis} />
           )}
 
-          {activeTab==='notifications'&&<WorkspaceNotifications records={myRecords} recruiter={false} onOpen={()=>setActiveTab('applied')}/>}
+          {activeTab==='notifications'&&<WorkspaceNotifications records={myRecords} recruiter={false} onOpen={record=>{setSelectedJob(templates.find(t=>t.id===record.roleId)||null);setActiveTab('applied');}}/>}
           {activeTab==='support'&&<WorkspaceSupport name={user?.name??''} email={user?.email??''} preview={import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token?.startsWith('preview-')===true}/>}
           {activeTab === 'settings' && (
             <ProfileSettings initialSection={settingsSection} appearance={appearance} notifications={<WorkspaceNotifications records={myRecords} recruiter={false} onOpen={()=>setActiveTab('applied')} embedded/>}>
