@@ -63,14 +63,15 @@ func (s *Store) scheduleRound(id string, schedule models.InterviewSchedule,next 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, c := range s.candidates {
-		if c.ID == id && c.Status != "Rejected" && c.Status != "Hired" && ((next && c.InterviewedAt!="")||(!next&&c.InterviewedAt=="")) && (len(owner)==0 || c.HiringOwnerID==owner[0]) {
+		if c.ID == id && c.Status != "Rejected" && c.Status != "Hired" && ((next && (c.InterviewedAt!=""||c.InterviewTerminatedAt!=""))||(!next&&c.InterviewedAt==""&&c.InterviewTerminatedAt=="")) && (len(owner)==0 || c.HiringOwnerID==owner[0]) {
 			updated := c
 			kind:="scheduled"
 			updated.InterviewRound=interviewRound(c.InterviewRound)
 			if next {
-				updated.PreviousRounds=append(append([]models.InterviewRoundResult{},c.PreviousRounds...),models.InterviewRoundResult{
+				if c.InterviewedAt!="" {updated.PreviousRounds=append(append([]models.InterviewRoundResult{},c.PreviousRounds...),models.InterviewRoundResult{
 				 Round:updated.InterviewRound,Schedule:c.InterviewSchedule,CompletedAt:c.InterviewedAt,OverallScore:c.OverallScore,Scores:c.Scores,Summary:c.Summary,Strengths:c.Strengths,Improvements:c.Improvements,IntegrityNote:c.IntegrityNote,Transcript:c.Transcript,
-				})
+				})}
+				updated.InterviewTerminatedAt=""
 				updated.InterviewRound++
 				updated.InterviewedAt="";updated.OverallScore=0;updated.Scores=models.CompetencyScores{};updated.Transcript=[]models.TranscriptTurn{}
 				updated.Strengths=nil;updated.Improvements=nil;updated.IntegrityNote="";updated.Summary="Next interview round scheduled.";updated.IsNewSubmission=false
@@ -121,7 +122,7 @@ func appendApplicationEvent(c models.CandidateRecord,event models.ApplicationEve
 // Caller holds the store mutex. Final decisions revoke unfinished session access.
 func(s *Store) interviewRoundAllowedLocked(session models.InterviewSession)bool{
  for _,a:=range s.candidates{
-  if a.ID==session.ApplicationID&&a.ApplicantID==session.UserID&&a.RoleID==session.RoleID&&interviewRound(a.InterviewRound)==interviewRound(session.Round)&&a.InterviewSchedule!=nil&&a.InterviewedAt==""&&a.Status!="Rejected"&&a.Status!="Hired"{return true}
+  if a.ID==session.ApplicationID&&a.ApplicantID==session.UserID&&a.RoleID==session.RoleID&&interviewRound(a.InterviewRound)==interviewRound(session.Round)&&a.InterviewSchedule!=nil&&a.InterviewedAt==""&&a.InterviewTerminatedAt==""&&a.Status!="Rejected"&&a.Status!="Hired"{return true}
  }
  return false
 }

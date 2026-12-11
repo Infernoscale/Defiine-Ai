@@ -665,11 +665,17 @@ func (s *Store) CreateInterview(userID, candidateName, candidateEmail, roleID st
 	if len(requireInvitation)>0 && requireInvitation[0] {
 		allowed:=false
 		for _,application:=range s.candidates {
-			if application.ApplicantID==userID && application.RoleID==roleID && application.HiringOwnerID==tpl.HiringOwnerID && application.InterviewSchedule!=nil && application.Status!="Rejected" && application.Status!="Hired" && application.InterviewedAt=="" {allowed=true;applicationID=application.ID;round=interviewRound(application.InterviewRound);break}
+			if application.ApplicantID==userID && application.RoleID==roleID && application.HiringOwnerID==tpl.HiringOwnerID && application.InterviewSchedule!=nil && application.Status!="Rejected" && application.Status!="Hired" && application.InterviewedAt=="" && application.InterviewTerminatedAt=="" {allowed=true;applicationID=application.ID;round=interviewRound(application.InterviewRound);break}
 		}
 		if !allowed{return models.InterviewSession{},models.InterviewTemplate{},ErrInterviewNotInvited}
-		for _,existing:=range s.interviews {
-			if existing.UserID==userID && existing.RoleID==roleID && existing.Status=="in_progress" && interviewRound(existing.Round)==round && (existing.ApplicationID==""||existing.ApplicationID==applicationID) {return existing,*tpl,nil}
+		for i,existing:=range s.interviews {
+			if existing.UserID==userID && existing.RoleID==roleID && (existing.Status=="in_progress"||existing.Status=="paused") && interviewRound(existing.Round)==round && (existing.ApplicationID==""||existing.ApplicationID==applicationID) {
+			 if existing.ApplicationID=="" {
+			  prior:=existing;existing.ApplicationID=applicationID;existing.Round=round;s.interviews[i]=existing
+			  if err:=s.persistLocked();err!=nil{s.interviews[i]=prior;return models.InterviewSession{},models.InterviewTemplate{},err}
+			 }
+			 return existing,*tpl,nil
+			}
 		}
 	}
 
@@ -744,6 +750,8 @@ func (s *Store) RespondInterview(id, answer, responseMode string, durationSecond
 	}
 
 	sess := s.interviews[idx]
+	if sess.Status=="paused"{return RespondResult{},ErrSessionPaused}
+	if sess.Status=="terminated"{return RespondResult{},ErrSessionTerminated}
 	if sess.Status == "completed" || sess.ReadyToComplete {
 		return RespondResult{}, ErrSessionCompleted
 	}
@@ -876,6 +884,8 @@ func (s *Store) CompleteInterview(id, integrityNote string, fallbackTurns []mode
 	}
 
 	if sess.ApplicationID!=""&&!s.interviewRoundAllowedLocked(sess){return models.InterviewSession{},models.CandidateRecord{},models.FinalInterviewEvaluation{},false,ErrInterviewNotInvited}
+	if sess.Status=="paused"{return models.InterviewSession{},models.CandidateRecord{},models.FinalInterviewEvaluation{},false,ErrSessionPaused}
+	if sess.Status=="terminated"{return models.InterviewSession{},models.CandidateRecord{},models.FinalInterviewEvaluation{},false,ErrSessionTerminated}
 	if len(requireReady)>0&&requireReady[0]&&!sess.ReadyToComplete{return models.InterviewSession{},models.CandidateRecord{},models.FinalInterviewEvaluation{},false,ErrInterviewNotReady}
 	if len(sess.Turns) == 0 && len(fallbackTurns) > 0 {
 		sess.Turns = append(sess.Turns, fallbackTurns...)

@@ -183,6 +183,10 @@ func (s *Server) handleRespondInterview(w http.ResponseWriter, r *http.Request) 
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			writeError(w, http.StatusNotFound, "interview_not_found", "Interview session not found.")
+		case errors.Is(err,store.ErrSessionPaused):
+			writeError(w,409,"session_paused","The recruiter paused this interview.")
+		case errors.Is(err,store.ErrSessionTerminated):
+			writeError(w,409,"session_terminated","The recruiter ended this interview.")
 		case errors.Is(err,store.ErrInterviewNotInvited):
 			writeError(w,403,"invitation_required","This round is no longer available.")
 		case errors.Is(err, store.ErrSessionCompleted):
@@ -217,6 +221,10 @@ func (s *Server) handleCompleteInterview(w http.ResponseWriter, r *http.Request)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			writeError(w, http.StatusNotFound, "interview_not_found", "Interview session not found.")
+		case errors.Is(err,store.ErrSessionPaused):
+			writeError(w,409,"session_paused","The recruiter paused this interview.")
+		case errors.Is(err,store.ErrSessionTerminated):
+			writeError(w,409,"session_terminated","The recruiter ended this interview.")
 		case errors.Is(err,store.ErrInterviewNotInvited):
 			writeError(w,403,"invitation_required","This round is no longer available.")
 		case errors.Is(err,store.ErrInterviewNotReady):

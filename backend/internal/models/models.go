@@ -51,6 +51,7 @@ type ApplicationEvent struct {
 }
 
 type CandidateRecord struct {
+ InterviewTerminatedAt string `json:"interviewTerminatedAt,omitempty"`
  InterviewRound int `json:"interviewRound,omitempty"`
  PreviousRounds []InterviewRoundResult `json:"previousRounds,omitempty"`
  Events []ApplicationEvent `json:"events,omitempty"`
@@ -216,6 +217,7 @@ type ActiveFollowUp struct {
 
 // InterviewSession represents a persisted candidate AI interview session.
 type InterviewSession struct {
+ TerminatedAt string `json:"terminatedAt,omitempty"`
  Round int `json:"round,omitempty"`
  ApplicationID string `json:"applicationId,omitempty"`
  ReadyToComplete bool `json:"readyToComplete,omitempty"`
