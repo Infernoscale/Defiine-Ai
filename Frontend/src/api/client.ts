@@ -221,8 +221,9 @@ export function scheduleCandidateInterview(token: string, candidateId: string, s
 export function fetchMyApplications(token: string): Promise<{ candidates: CandidateRecord[] }> {
   return requestJSON('/api/candidate/applications', { token });
 }
-export function submitApplication(token: string, roleId: string): Promise<{ candidate: CandidateRecord }> {
-  return requestJSON('/api/candidate/applications', { token, method: 'POST', body: JSON.stringify({roleId}) });
+export type ApplicationEmailDelivery='sent'|'failed'|'unavailable'|'not_needed'|'preview';
+export function submitApplication(token: string, roleId: string): Promise<{ candidate: CandidateRecord;emailDelivery?:ApplicationEmailDelivery }> {
+  return requestJSON('/api/candidate/applications', { token, method: 'POST', body: JSON.stringify({roleId}),timeoutMs:30000 });
 }
 
 export async function fetchRecruiterDashboard(token?: string | null): Promise<{
@@ -291,11 +292,11 @@ export async function updateCandidateRemote(
   candidateId: string,
   patch: { status?: CandidateStatus; recruiterNotes?: string },
   token?: string | null
-): Promise<{ candidate: CandidateRecord }> {
+): Promise<{ candidate: CandidateRecord;emailDelivery?:ApplicationEmailDelivery }> {
   return requestJSON(`/api/recruiter/candidates/${encodeURIComponent(candidateId)}`, {
     method: 'PATCH',
     body: JSON.stringify(patch),
-    token,
+    token,timeoutMs:30000,
   });
 }
 

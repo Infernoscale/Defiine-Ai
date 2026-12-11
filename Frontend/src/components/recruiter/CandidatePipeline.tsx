@@ -1,3 +1,4 @@
+import type {ApplicationEmailDelivery} from '../../api/client';
 import { useState } from 'react';
 import { SelectDropdown } from '../ui/SelectDropdown';
 import { RecordAvatar } from './RecordAvatar';
@@ -15,12 +16,13 @@ type Props = {
   candidates: CandidateRecord[];
   templates: InterviewTemplate[];
   onReview: (id: string, trigger: HTMLElement) => void;
-  onChangeStage: (id: string, stage: CandidateStatus) => Promise<void>;
+  onChangeStage: (id: string, stage: CandidateStatus) => Promise<ApplicationEmailDelivery>;
 };
 
 export function CandidatePipeline({ candidates, templates, onReview, onChangeStage }: Props) {
   const [decisionBusy,setDecisionBusy]=useState(false);
   const [decisionError,setDecisionError]=useState('');
+  const [decisionNotice,setDecisionNotice]=useState('');
   const [layout, setLayout] = useState<'list' | 'cards'>(() => new URLSearchParams(window.location.search).get('layout') === 'cards' ? 'cards' : 'list');
   const [role, setRole] = useState('all');
   const [stage, setStage] = useState('all');
@@ -38,7 +40,7 @@ export function CandidatePipeline({ candidates, templates, onReview, onChangeSta
     ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value)) : '—';
   const actions = (candidate: CandidateRecord) => <div className="pipeline-result-actions">
     <button type="button" className="profile-outline-button" aria-label={'Review ' + candidate.name} onClick={event => onReview(candidate.id, event.currentTarget)}>Review</button>
-    <select value={candidate.status} aria-label={'Change stage for ' + candidate.name} disabled={decisionBusy} onChange={async event=>{const next=event.target.value as CandidateStatus;if(['Hired','Rejected'].includes(next)&&!window.confirm('Confirm decision: '+next+'?'))return;setDecisionBusy(true);setDecisionError('');try{await onChangeStage(candidate.id,next);}catch(err){setDecisionError(err instanceof Error?err.message:'Unable to save decision.');}finally{setDecisionBusy(false);}}}>
+    <select value={candidate.status} aria-label={'Change stage for ' + candidate.name} disabled={decisionBusy} onChange={async event=>{const next=event.target.value as CandidateStatus;if(['Hired','Rejected'].includes(next)&&!window.confirm('Confirm decision: '+next+'?'))return;setDecisionBusy(true);setDecisionError('');setDecisionNotice('');try{const delivery=await onChangeStage(candidate.id,next);setDecisionNotice(delivery==='failed'?'Decision saved. Email delivery failed.':delivery==='unavailable'?'Decision saved. Email delivery unavailable.':delivery==='sent'?'Decision saved. Email accepted by mail service.':'Decision saved.');}catch(err){setDecisionError(err instanceof Error?err.message:'Unable to save decision.');}finally{setDecisionBusy(false);}}}>
       <option value={candidate.status}>{candidate.status}</option>
       {(['Screening passed', 'Shortlisted', 'Advanced', 'Hired', 'Rejected'] as const).filter(value => value !== candidate.status).map(value => <option key={value} value={value}>{value}</option>)}
     </select>
@@ -60,6 +62,7 @@ export function CandidatePipeline({ candidates, templates, onReview, onChangeSta
       </div>
     </header>
     {decisionError&&<p role="alert" className="profile-error">{decisionError}</p>}
+{decisionNotice&&<p role="status">{decisionNotice}</p>}
     <div className="pipeline-filter-panel">
       <div className="pipeline-filter-controls" role="group" aria-label="Pipeline filters">
         <div><span>Role</span><SelectDropdown ariaLabel="Filter by role" value={role} onChange={setRole}

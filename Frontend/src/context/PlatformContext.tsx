@@ -15,6 +15,7 @@ import {
   submitApplication,
   scheduleCandidateInterview,
   type InvitationDelivery,
+  type ApplicationEmailDelivery,
   fetchTemplates,
   resetRecruiterDemoRemote,
   updateCandidateRemote,
@@ -79,10 +80,10 @@ interface PlatformContextValue {
   backendStatus: BackendStatus;
   refreshFromBackend: () => Promise<void>;
   scheduleInterview: (candidateId: string, startsAt: string, durationMinutes: number, nextRound?:boolean) => Promise<InvitationDelivery>;
-  applyForJob: (job: InterviewTemplate, user: AuthUser) => Promise<CandidateRecord>;
+  applyForJob: (job: InterviewTemplate, user: AuthUser) => Promise<CandidateRecord & {emailDelivery?:ApplicationEmailDelivery}>;
   ingestCandidateRecord: (record: CandidateRecord) => void;
   completeInterview: (input: CompleteInterviewInput) => CandidateRecord;
-  updateCandidateStatus: (candidateId: string, status: CandidateStatus) => Promise<void>;
+  updateCandidateStatus: (candidateId: string, status: CandidateStatus) => Promise<ApplicationEmailDelivery>;
   updateCandidateNotes: (candidateId: string, recruiterNotes: string) => Promise<void>;
   saveTemplate: (template: InterviewTemplate) => boolean;
   savePosting: (template:InterviewTemplate)=>Promise<InterviewTemplate>;
@@ -274,13 +275,16 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   },[authRole,authToken]);
   const applyForJob = useCallback(async (job: InterviewTemplate, user: AuthUser) => {
     if (!authToken || user.role !== 'candidate') throw new Error('Sign in as a candidate to apply.');
-    const record = isPreview() ? previewCandidate(job,user.name,user.email,'cand-preview-'+job.id+'-'+user.id) : (await submitApplication(authToken,job.id)).candidate;
+    const account=liveAccount.current;
+    const result=isPreview()?{candidate:previewCandidate(job,user.name,user.email,'cand-preview-'+job.id+'-'+user.id),emailDelivery:'preview' as const}:await submitApplication(authToken,job.id);
+    if(liveAccount.current!==account)throw new Error('Your account changed. Sign in again.');
+    const record=result.candidate;
     setState(prev => {
       const existing=prev.candidates.find(c=>c.roleId===job.id&&c.email.toLowerCase()===user.email.toLowerCase());
       if(existing) return prev;
       return {...prev,candidates:[record,...prev.candidates]};
     });
-    return record;
+    return {...record,emailDelivery:result.emailDelivery??'unavailable'};
   },[authToken]);
 
   const ingestCandidateRecord = useCallback((record: CandidateRecord) => {
@@ -379,11 +383,13 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const updateCandidateStatus = useCallback(async (candidateId:string,status:CandidateStatus)=>{
     if(authToken&&!isPreview()){
       const account=liveAccount.current;
-      const {candidate}=await updateCandidateRemote(candidateId,{status},authToken);
-      if(liveAccount.current!==account)return;
+      const {candidate,emailDelivery}=await updateCandidateRemote(candidateId,{status},authToken);
+      if(liveAccount.current!==account)throw new Error('Your account changed. Sign in again.');
       setState(prev=>({...prev,candidates:prev.candidates.map(c=>c.id===candidateId?candidate:c)}));
+      return emailDelivery??'unavailable';
     }else{
       setState(prev=>({...prev,candidates:prev.candidates.map(c=>c.id!==candidateId||c.status===status?c:{...c,status,events:[...(c.events?.length?c.events:[{kind:'applied' as const,at:c.appliedAt}]),{kind:'status' as const,at:new Date().toISOString(),status}]})}));
+      return 'preview' as const;
     }
   },[authToken]);
 

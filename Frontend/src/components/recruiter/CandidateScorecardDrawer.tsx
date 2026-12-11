@@ -1,3 +1,4 @@
+import type {ApplicationEmailDelivery} from '../../api/client';
 import { fetchRecruiterCareerProfile } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { sampleCareer } from '../../data/sampleCareer';
@@ -40,7 +41,7 @@ interface CandidateScorecardDrawerProps {
   candidate: CandidateRecord | null;
   voiceSettings: VoiceSettings;
   onClose: () => void;
-  onUpdateStatus: (candidateId: string, status: CandidateStatus) => Promise<void>;
+  onUpdateStatus: (candidateId: string, status: CandidateStatus) => Promise<ApplicationEmailDelivery>;
   onUpdateNotes: (candidateId: string, recruiterNotes: string) => Promise<void>;
   applications: CandidateRecord[];
   onSelectApplication: (id:string) => void;
@@ -125,7 +126,8 @@ export function CandidateScorecardDrawer({
   const [notesBusy,setNotesBusy]=useState(false);
   const [decisionBusy,setDecisionBusy]=useState(false);
   const [decisionError,setDecisionError]=useState('');
-  const decide=async(status:CandidateStatus)=>{if(!candidate||decisionBusy||candidate.status===status)return;if(['Hired','Rejected'].includes(status)&&!window.confirm('Confirm decision: '+status+'?'))return;setDecisionBusy(true);setDecisionError('');try{await onUpdateStatus(candidate.id,status);}catch(err){setDecisionError(err instanceof Error?err.message:'Unable to save decision.');}finally{setDecisionBusy(false);}};
+  const [decisionNotice,setDecisionNotice]=useState('');
+  const decide=async(status:CandidateStatus)=>{if(!candidate||decisionBusy||candidate.status===status)return;if(['Hired','Rejected'].includes(status)&&!window.confirm('Confirm decision: '+status+'?'))return;setDecisionBusy(true);setDecisionError('');setDecisionNotice('');try{const delivery=await onUpdateStatus(candidate.id,status);setDecisionNotice(delivery==='failed'?'Decision saved. Email delivery failed.':delivery==='unavailable'?'Decision saved. Email delivery unavailable.':delivery==='sent'?'Decision saved. Email accepted by mail service.':'Decision saved.');}catch(err){setDecisionError(err instanceof Error?err.message:'Unable to save decision.');}finally{setDecisionBusy(false);}};
   const [notesError,setNotesError]=useState('');
   const [notesDraft, setNotesDraft] = useState('');
   const [notesSavedBanner, setNotesSavedBanner] = useState(false);
@@ -150,7 +152,7 @@ export function CandidateScorecardDrawer({
     if (candidate) {
       setNotesDraft(candidate.recruiterNotes);
       setNotesSavedBanner(false);
-      setNotesError('');setNotesBusy(false);setDecisionError('');setTab('profile');
+      setNotesError('');setNotesBusy(false);setDecisionError('');setDecisionNotice('');setTab('profile');
     }
     // Stop any turn audio when switching candidate or closing drawer
     playbackRunIdRef.current += 1;
@@ -411,6 +413,7 @@ export function CandidateScorecardDrawer({
             </div>
 
             {decisionError&&<p role="alert" className="profile-error px-5">{decisionError}</p>}
+{decisionNotice&&<p role="status" className="px-5">{decisionNotice}</p>}
             <nav className="candidate-review-tabs" aria-label="Candidate review sections">
               {([['profile','Profile'],['applications','Applications'],['history','Interview history'],['scorecard','Scorecard'],['notes','Recruiter notes']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>selectTab(id)}>{label}</button>)}
             </nav>
