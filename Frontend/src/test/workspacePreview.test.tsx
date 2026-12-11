@@ -59,6 +59,9 @@ it('shows only the real logo upload option below company details',async()=>{
   fireEvent.click(screen.getByRole('button',{name:'Next'}));
   expect(screen.getByRole('heading',{name:'Recruiter information'})).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Next'}));
+  expect(screen.getByRole('heading',{name:'Links & socials'})).toBeInTheDocument();
+  expect(screen.getByRole('textbox',{name:'Website'})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Next'}));
   expect(screen.getByRole('heading',{name:'Company logo'})).toBeInTheDocument();
   const browse=screen.getByRole('button',{name:'Browse files'});
   expect(browse.closest('.profile-upload-zone')).toBeTruthy();
