@@ -111,6 +111,8 @@ func (s *Server) registerRoutes() {
 
 	s.mux.HandleFunc("GET /api/candidate/applications",s.handleMyApplications)
  s.mux.HandleFunc("POST /api/candidate/applications",s.handleApplyForJob)
+ s.mux.HandleFunc("GET /api/notifications/read",s.handleNotificationRead)
+ s.mux.HandleFunc("PUT /api/notifications/read",s.handleMarkNotificationsRead)
  s.mux.HandleFunc("GET /api/candidate/job-activity",s.handleJobActivity)
  s.mux.HandleFunc("GET /api/candidate/jobs/{id}/company",s.handleJobCompany)
  s.mux.HandleFunc("GET /api/candidate/jobs/{id}/company/logo",s.handleJobCompanyLogo)
