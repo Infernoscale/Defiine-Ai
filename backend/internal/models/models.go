@@ -98,6 +98,7 @@ type JobImage struct {
 }
 
 type InterviewTemplate struct {
+ Draft bool `json:"draft,omitempty"`
  Images []JobImage `json:"images,omitempty"`
  HiringOwnerID string `json:"hiringOwnerId,omitempty"`
 	ID                  string              `json:"id"`

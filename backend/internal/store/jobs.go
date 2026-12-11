@@ -13,6 +13,7 @@ var ErrJobHasApplications = errors.New("job has applications; close the posting 
 
 // Posting dates are inclusive calendar dates in UTC. Empty dates mean no limit.
 func JobPostingState(job models.InterviewTemplate, now time.Time) string {
+ if job.Draft{return "draft"}
  if job.Closed || job.OpenPositions <= 0 {return "closed"}
  today := now.UTC().Format("2006-01-02")
  if job.ApplicationDeadline!="" && today>job.ApplicationDeadline {return "expired"}

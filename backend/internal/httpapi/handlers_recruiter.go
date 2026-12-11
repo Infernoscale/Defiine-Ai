@@ -77,7 +77,7 @@ func (s *Server) handleCreateOrUpdateRequisition(w http.ResponseWriter, r *http.
 
 	rawBytes, _ := json.Marshal(raw)
 	var tpl models.InterviewTemplate
-	if err := json.Unmarshal(rawBytes, &tpl); err != nil || strings.TrimSpace(tpl.RoleTitle) == "" || len(tpl.Questions) == 0 {
+	if err := json.Unmarshal(rawBytes, &tpl); err != nil || strings.TrimSpace(tpl.RoleTitle) == "" || (!tpl.Draft && len(tpl.Questions) == 0) {
 		writeError(w, http.StatusBadRequest, "invalid_template", "Provide either templateId or a valid template with roleTitle and questions.")
 		return
 	}
@@ -224,7 +224,7 @@ func (s *Server) handleRecruiterUpsertTemplate(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON.")
 		return
 	}
-	if strings.TrimSpace(tpl.RoleTitle) == "" || len(tpl.Questions) == 0 {
+	if strings.TrimSpace(tpl.RoleTitle) == "" || (!tpl.Draft && len(tpl.Questions) == 0) {
 		writeError(w, http.StatusBadRequest, "invalid_template", "roleTitle and at least one question are required.")
 		return
 	}

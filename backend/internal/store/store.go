@@ -657,7 +657,7 @@ func (s *Store) CreateInterview(userID, candidateName, candidateEmail, roleID st
 			break
 		}
 	}
-	if tpl == nil || len(tpl.Questions)==0 {
+	if tpl == nil || tpl.Draft || len(tpl.Questions)==0 {
 		return models.InterviewSession{}, models.InterviewTemplate{}, ErrNotFound
 	}
 	var applicationID string
@@ -1048,6 +1048,7 @@ func (s *Store) UpsertTemplate(tpl models.InterviewTemplate, owner ...string) (m
 	if tpl.ID == "" {
 		tpl.ID = auth.GenerateRandomID("tpl")
 	}
+	if tpl.Questions==nil{tpl.Questions=[]models.InterviewQuestion{}}
 	if tpl.OpenPositions < 0 {
 		tpl.OpenPositions = 0
 	}
@@ -1063,6 +1064,7 @@ func (s *Store) UpsertTemplate(tpl models.InterviewTemplate, owner ...string) (m
 	for i := range s.templates {
 		if s.templates[i].ID == tpl.ID {
 			if len(owner)>0 && s.templates[i].HiringOwnerID!=owner[0] { return models.InterviewTemplate{},false,ErrNotFound }
+			if tpl.Draft&&!s.templates[i].Draft{return models.InterviewTemplate{},false,ErrInvalidPosting}
 			tpl.HiringOwnerID = s.templates[i].HiringOwnerID
 			tpl.Images = s.templates[i].Images // media metadata is managed only by dedicated endpoints
 			s.templates[i] = tpl

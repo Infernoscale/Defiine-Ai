@@ -29,9 +29,15 @@ type completeInterviewRequest struct {
 func (s *Server) handleListTemplates(w http.ResponseWriter, r *http.Request) {
  templates:=s.store.ListTemplates()
  ac:=s.resolveAuth(r)
- for i:=range templates {if ac.user==nil||ac.user.Role!="recruiter"||templates[i].HiringOwnerID!=ac.user.ID {templates[i].Questions=[]models.InterviewQuestion{}}}
+ visible:=make([]models.InterviewTemplate,0,len(templates))
+ for _,tpl:=range templates{
+  owner:=ac.user!=nil&&ac.user.Role=="recruiter"&&tpl.HiringOwnerID==ac.user.ID
+  if tpl.Draft&&!owner{continue}
+  if !owner{tpl.Questions=[]models.InterviewQuestion{}}
+  visible=append(visible,tpl)
+ }
  writeJSON(w, http.StatusOK, map[string]any{
-		"templates": templates,
+		"templates": visible,
 	})
 }
 
