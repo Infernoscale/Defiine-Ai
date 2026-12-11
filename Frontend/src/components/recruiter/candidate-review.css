@@ -16,3 +16,7 @@
 .candidate-review-dates{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
 .candidate-review-dates dd{font-size:14px;font-weight:600}
 @media(max-width:480px){.candidate-review-tabs{padding:0 10px}.candidate-review-tabs button{font-size:12px;padding:8px 10px}.candidate-review-metrics{gap:6px}.candidate-review-metrics div{padding:9px}.candidate-review-metrics dd{font-size:22px}}
+
+.candidate-shared-resume{border-top:1px solid var(--ws-border,#ddd);margin-top:16px;padding-top:16px;display:grid;gap:12px}
+.candidate-resume-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.candidate-shared-resume iframe{width:100%;height:min(56dvh,580px);border:1px solid var(--ws-border,#ddd);background:#fff}

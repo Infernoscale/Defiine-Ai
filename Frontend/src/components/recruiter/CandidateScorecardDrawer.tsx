@@ -4,6 +4,7 @@ import { sampleCareer } from '../../data/sampleCareer';
 import { SharedCareerDetails } from '../profile/CareerSections';
 import type { AccountProfile, SharedCareerProfile } from '../../types/profile';
 import { RecordAvatar } from './RecordAvatar';
+import { SharedCandidateResume } from './SharedCandidateResume';
 import './candidate-review.css';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -318,7 +319,7 @@ export function CandidateScorecardDrawer({
             {/* Sticky Drawer Header */}
             <div className="relative overflow-hidden border-b border-[#c5a09b]/35 bg-white px-5 py-5 sm:px-6">
               <div className="flex items-start justify-between gap-4 pt-0.5">
-                <div className="flex items-start gap-4 min-w-0"><RecordAvatar name={candidate.name}/>
+                <div className="flex items-start gap-4 min-w-0"><RecordAvatar name={candidate.name} applicationId={candidate.id}/>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2
@@ -417,7 +418,7 @@ export function CandidateScorecardDrawer({
                 <h3>Professional profile</h3>
                 {!currentCareer ? <p role="status" className="career-empty">Loading profile…</p>
                   : currentCareer.error ? <p className="career-empty">Professional profile is temporarily unavailable.</p>
-                  : currentCareer.profile ? <SharedCareerDetails profile={currentCareer.profile}/>
+                  : currentCareer.profile ? <><SharedCareerDetails profile={currentCareer.profile}/>{currentCareer.profile.resume&&<SharedCandidateResume key={candidate.id+':'+currentCareer.profile.resume.updatedAt} applicationId={candidate.id} file={currentCareer.profile.resume}/>}</>
                   : <p className="career-empty">No professional profile was shared for this application.</p>}
               </section>
               </>}
