@@ -223,8 +223,11 @@ export default function App() {
   if(pathname==='/signup'&&hasPendingGoogleLink(location.search))return <GoogleLinkCallback/>;
   if(pathname==='/signup'&&hasPendingGitHubLink(location.search))return <GitHubLinkCallback/>;
   if(isAuthenticated&&user?.verificationPending&&!verificationRoute&&!authUtility)return <Navigate to="/verify-email" replace/>;
-  if(isAuthenticated&&user&&!workspaceRoute&&!authUtility&&!verificationRoute)return <Navigate to={user.role==='recruiter'?'/company':'/candidate'} replace/>;
+  // Let a successful OAuth callback finish its own transition before public-route redirect.
+  const completingOAuth=pathname==='/signup'&&new URLSearchParams(location.search).has('code')&&new URLSearchParams(location.search).has('state');
+  if(isAuthenticated&&user&&!workspaceRoute&&!authUtility&&!verificationRoute&&!completingOAuth)return <Navigate to={user.role==='recruiter'?'/company':'/candidate'} replace/>;
   if(!isAuthenticated&&workspaceRoute)return <Navigate to="/login" replace/>;
+  if(workspaceRoute&&isAuthenticated&&user)return <AppErrorBoundary><React.Suspense fallback={<main className="min-h-screen grid place-items-center" role="status">Loading workspace…</main>}><Routes location={location}><Route path="/company" element={<ProfileGate role="recruiter"><CompanyDashboardPage/></ProfileGate>}/><Route path="/candidate" element={<ProfileGate role="candidate"><CandidateDashboardPage/></ProfileGate>}/><Route path="/candidate/interview/:roleId" element={<ProfileGate role="candidate"><InterviewRoomPage/></ProfileGate>}/><Route path="*" element={<Navigate to={user.role==='recruiter'?'/company':'/candidate'} replace/>}/></Routes></React.Suspense></AppErrorBoundary>;
   return (
     <AppErrorBoundary>
       <ScrollToTopOrHash />
@@ -304,30 +307,6 @@ export default function App() {
           <Route path="/email-templates" element={<RouteTransition><EmailTemplatesPage /></RouteTransition>} />
           <Route path="/email-templates.html" element={<RouteTransition><EmailTemplatesPage /></RouteTransition>} />
           <Route path="/verification-preview" element={<RouteTransition><VerificationPreviewPage /></RouteTransition>} />
-          <Route
-            path="/company"
-            element={
-              <RouteTransition>
-                <ProfileGate role="recruiter"><CompanyDashboardPage /></ProfileGate>
-              </RouteTransition>
-            }
-          />
-          <Route
-            path="/candidate"
-            element={
-              <RouteTransition>
-                <ProfileGate role="candidate"><CandidateDashboardPage /></ProfileGate>
-              </RouteTransition>
-            }
-          />
-          <Route
-            path="/candidate/interview/:roleId"
-            element={
-              <RouteTransition>
-                <ProfileGate role="candidate"><InterviewRoomPage /></ProfileGate>
-              </RouteTransition>
-            }
-          />
           <Route
             path="*"
             element={

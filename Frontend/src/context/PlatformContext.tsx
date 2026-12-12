@@ -87,6 +87,7 @@ interface PlatformContextValue {
   updateCandidateNotes: (candidateId: string, recruiterNotes: string) => Promise<void>;
   saveTemplate: (template: InterviewTemplate) => boolean;
   savePosting: (template:InterviewTemplate)=>Promise<InterviewTemplate>;
+  removePosting: (templateId:string)=>Promise<void>;
   deleteTemplate: (templateId: string) => boolean;
   updateTemplatePositions: (templateId: string, openPositions: number) => void;
   updateVoiceSettings: (patch: Partial<VoiceSettings>) => void;
@@ -477,6 +478,18 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     return saved;
   },[authToken,authRole]);
 
+  const removePosting=useCallback(async(templateId:string)=>{
+    if(!authToken||authRole!=='recruiter')throw new Error('Recruiter account required.');
+    const account=liveAccount.current;
+    if(isPreview()){
+      if(templatesRef.current.length<=1)throw new Error('Cannot delete the last remaining template.');
+      if(state.candidates.some(c=>c.roleId===templateId))throw new Error('Close this posting to retain its applications.');
+    }else await deleteTemplateRemote(templateId,authToken);
+    if(liveAccount.current!==account)throw new Error('Your account changed. Sign in again.');
+    templatesRef.current=templatesRef.current.filter(t=>t.id!==templateId);
+    setState(prev=>({...prev,templates:prev.templates.filter(t=>t.id!==templateId)}));
+  },[authToken,authRole,state.candidates]);
+
   const deleteTemplate = useCallback(
     (templateId: string): boolean => {
       const current = templatesRef.current;
@@ -609,6 +622,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       updateCandidateNotes,
       saveTemplate,
       savePosting,
+      removePosting,
       deleteTemplate,
       updateTemplatePositions,
       updateVoiceSettings,
@@ -629,6 +643,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       updateCandidateNotes,
       saveTemplate,
       savePosting,
+      removePosting,
       deleteTemplate,
       updateTemplatePositions,
       updateVoiceSettings,

@@ -1,3 +1,4 @@
+import {FileText} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { fetchRecruiterSharedFile } from '../../api/client';
@@ -24,7 +25,7 @@ export function SharedCandidateResume({applicationId,file}:{applicationId:string
    }catch(err){if(!controller.signal.aborted)setError(err instanceof Error?err.message:'Unable to open résumé.');}
    finally{if(!controller.signal.aborted)setBusy(false);}
  };
- return <section className="candidate-shared-resume"><h4>Résumé</h4>
+ return <section className="candidate-shared-resume"><h4><FileText size={18}/> Résumé</h4>
    <div><strong>{file.name}</strong><p className="career-empty">{formatBytes(file.size)} · PDF</p></div>
    <div className="candidate-resume-actions">
      <button className="profile-outline-button" type="button" disabled={busy} onClick={()=>void open()}>{busy?'Opening…':url?'Refresh résumé':'View résumé'}</button>

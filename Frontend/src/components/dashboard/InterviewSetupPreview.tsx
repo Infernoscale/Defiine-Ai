@@ -1,3 +1,4 @@
+import {CalendarField} from '../ui/CalendarField';
 import type {InvitationDelivery} from '../../api/client';
 import { SelectDropdown } from '../ui/SelectDropdown';
 import { useState, type FormEvent } from 'react';
@@ -18,6 +19,7 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
   const [candidateId, setCandidateId] = useState('');
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const [duration, setDuration] = useState('35');
+  const [date,setDate]=useState(''),[time,setTime]=useState('');
   const [draft, setDraft] = useState<{ name: string; title: string; date: string; time: string; duration: string;delivery:InvitationDelivery } | null>(null);
   const role = templates.find(t => t.id === roleId&&!t.draft);
   const eligible = candidates.filter(c => c.roleId === roleId && c.status !== 'Rejected' && c.status !== 'Hired');
@@ -44,8 +46,8 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
       <div className="profile-grid">
         <label>Job / interview template<SelectDropdown ariaLabel="Job / interview template" value={roleId} onChange={v=>{setRoleId(v);setCandidateId('');setDraft(null);}} placeholder="Choose a role" options={templates.filter(t=>!t.draft).map(t=>({value:t.id,label:t.roleTitle}))}/></label>
         <label>Candidate<SelectDropdown ariaLabel="Candidate" value={candidateId} onChange={v=>{setCandidateId(v);setDraft(null);}} placeholder={eligible.length?'Select a candidate':'No eligible candidates'} options={eligible.map(c=>({value:c.id,label:`${c.name} · ${c.status}`}))}/></label>
-        <label>Interview date<input type="date" name="date" required onInput={()=>setDraft(null)}/></label>
-        <label>Start time (local)<input type="time" name="time" required onInput={()=>setDraft(null)}/></label>
+        <label>Interview date<CalendarField name="date" required value={date} onChange={value=>{setDate(value);setDraft(null)}}/></label>
+        <label>Start time (local)<CalendarField kind="time" name="time" required value={time} onChange={value=>{setTime(value);setDraft(null)}}/></label>
         <label>Duration<SelectDropdown ariaLabel="Duration" value={duration} onChange={v=>{setDuration(v);setDraft(null);}} options={['20','35','45','60'].map(v=>({value:v,label:v+' minutes'}))}/></label>
         <label>Interview format<input readOnly value="AI-led video call" /></label>
         {candidate&&<label>Interview round<input readOnly value={'Round '+round+(nextRound?' · New round':candidate.interviewSchedule?' · Reschedule':'')}/></label>}

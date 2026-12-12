@@ -29,7 +29,7 @@ export function ProfileImageDialog({src, title, onClose}: {src:string; title:str
 export function ProfileMediaDialog({title, onClose, children}: {title:string; onClose:()=>void; children:ReactNode}) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { const node = dialog.current; node?.showModal(); return () => { node?.close(); }; }, []);
-  return <dialog ref={dialog} className="profile-media-dialog" aria-label={title} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+  return <dialog ref={dialog} className="profile-media-dialog" aria-label={title} onCancel={e=>{e.preventDefault();e.stopPropagation();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
     <div className="profile-media-dialog-inner"><header><h2>{title}</h2><button className="profile-media-close" type="button" aria-label="Close" onClick={onClose}><X size={21}/></button></header>{children}</div>
   </dialog>;
 }

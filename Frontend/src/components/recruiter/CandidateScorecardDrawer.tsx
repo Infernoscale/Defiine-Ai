@@ -1,3 +1,4 @@
+import { SelectDropdown } from '../ui/SelectDropdown';
 import { SharedProfileIdentity } from "./SharedProfileIdentity";
 import type {ApplicationEmailDelivery} from '../../api/client';
 import { fetchRecruiterCareerProfile } from '../../api/client';
@@ -121,6 +122,7 @@ export function CandidateScorecardDrawer({
   const isMountedRef = useRef(true);
   const playbackRunIdRef = useRef(0);
 
+  const [decisionChoice,setDecisionChoice]=useState<CandidateStatus|null>(null);
   const [tab, setTab] = useState<'profile'|'applications'|'history'|'scorecard'|'notes'>('profile');
   const bodyRef=useRef<HTMLDivElement>(null);
   const [notesBusy,setNotesBusy]=useState(false);
@@ -152,7 +154,7 @@ export function CandidateScorecardDrawer({
     if (candidate) {
       setNotesDraft(candidate.recruiterNotes);
       setNotesSavedBanner(false);
-      setNotesError('');setNotesBusy(false);setDecisionError('');setDecisionNotice('');setTab(initialTab);
+      setNotesError('');setNotesBusy(false);setDecisionError('');setDecisionNotice('');setDecisionChoice(null);setTab(initialTab);
     }
     // Stop any turn audio when switching candidate or closing drawer
     playbackRunIdRef.current += 1;
@@ -285,12 +287,6 @@ export function CandidateScorecardDrawer({
                 : currentCareer.error ? <p className="career-empty">Professional profile is temporarily unavailable.</p>
                 : currentCareer.profile ? <SharedCareerDetails key={candidate.id} profile={currentCareer.profile} resume={currentCareer.profile.resume?<SharedCandidateResume key={candidate.id+':'+currentCareer.profile.resume.updatedAt} applicationId={candidate.id} file={currentCareer.profile.resume}/>:undefined}/>
                 : <p className="career-empty">No professional profile was shared for this application.</p>}
-              <h3 className="font-semibold text-base">Application activity</h3>
-              <dl className="candidate-review-metrics">
-                <div><dt>Applications</dt><dd>{related.length}</dd></div>
-                <div><dt>Completed interviews</dt><dd>{related.reduce((n,a)=>n+(a.previousRounds?.length||0)+Number(Boolean(a.interviewedAt)),0)}</dd></div>
-                <div><dt>Upcoming</dt><dd>{related.filter(a=>a.interviewSchedule&&!a.interviewedAt&&!a.interviewTerminatedAt&&a.status!=='Rejected'&&a.status!=='Hired'&&Date.parse(a.interviewSchedule.startsAt)>Date.now()).length}</dd></div>
-              </dl>
               </>}
               {tab==='applications' && <section className="career-review-panel"><h3>Applications with your hiring team</h3>
                 <div className="candidate-review-history">{related.map(a=><button type="button" key={a.id} aria-current={a.id===candidate.id?'true':undefined} onClick={()=>onSelectApplication(a.id)}><span><strong>{a.roleTitle}</strong><small>Applied {new Date(a.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</small></span><span className="candidate-plain-status" data-status={a.status}>{a.status}</span></button>)}</div>
@@ -596,9 +592,7 @@ export function CandidateScorecardDrawer({
                 <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.12em] text-[#705b5d]">
                   Pipeline Decision
                 </span>
-                <div className="candidate-decision-actions">
-                  {(['Screening passed','Hired','Shortlisted','Advanced','Rejected'] as const).map((status,index)=><button key={status} type="button" className="candidate-decision-button" aria-pressed={candidate.status===status} disabled={decisionBusy} onClick={()=>void decide(status)}>{['Pass screening','Mark hired','Shortlist','Advance','Reject'][index]}</button>)}
-                </div>
+                <div className="candidate-decision-actions"><span className="candidate-plain-status" data-status={candidate.status}>{candidate.status}</span><SelectDropdown ariaLabel="Pipeline decision" openUpward value={decisionChoice??candidate.status} disabled={decisionBusy} options={[{value:'Screening passed',label:'Pass screening'},{value:'Hired',label:'Mark hired'},{value:'Shortlisted',label:'Shortlist'},{value:'Advanced',label:'Advance'},{value:'Rejected',label:'Reject'},...(!['Screening passed','Hired','Shortlisted','Advanced','Rejected'].includes(candidate.status)?[{value:candidate.status,label:candidate.status}]:[])]} onChange={value=>setDecisionChoice(value as CandidateStatus)}/><button type="button" className="browse-apply-button" disabled={decisionBusy||!decisionChoice||decisionChoice===candidate.status} onClick={()=>{if(decisionChoice)void decide(decisionChoice)}}>{decisionBusy?'Saving…':'Update status'}</button></div>
               </div>
       </div>
     </dialog>

@@ -1,3 +1,4 @@
+import { CalendarField } from '../components/ui/CalendarField';
 import { GoogleConnectedAccount } from "../components/profile/GoogleConnectedAccount";
 import { GitHubConnectedAccount } from "../components/profile/GitHubConnectedAccount";
 import { WorkspaceOverview } from '../components/dashboard/WorkspaceOverview';
@@ -117,7 +118,7 @@ export function CompanyDashboardPage() {
     candidates,
     requisitions,
     voiceSettings,
-    savePosting,refreshFromBackend,
+    savePosting,removePosting,refreshFromBackend,
     scheduleInterview,
     updateCandidateStatus, updateCandidateNotes,
     updateVoiceSettings,
@@ -184,13 +185,6 @@ export function CompanyDashboardPage() {
   const [jobListView,setJobListView]=useState<'active'|'scheduled'|'history'|'hidden'|'draft'>('active');
   const [jobBusy,setJobBusy]=useState(false);
   const [jobError,setJobError]=useState('');
-  const [deadlineJob,setDeadlineJob]=useState<InterviewTemplate|null>(null);
-  const [newDeadline,setNewDeadline]=useState('');
-  const [deadlineError,setDeadlineError]=useState('');
-  const nowDate=new Date();
-  const todayDate=nowDate.getFullYear()+'-'+String(nowDate.getMonth()+1).padStart(2,'0')+'-'+String(nowDate.getDate()).padStart(2,'0');
-  const deadlineMin=deadlineJob?.postingStartDate&&deadlineJob.postingStartDate>todayDate?deadlineJob.postingStartDate:todayDate;
-  const saveDeadline=async()=>{if(!deadlineJob||jobBusy)return;if(!newDeadline||newDeadline<deadlineMin){setDeadlineError('Choose a date on or after '+deadlineMin+'.');return;}setJobBusy(true);setDeadlineError('');try{await savePosting({...deadlineJob,applicationDeadline:newDeadline});setDeadlineJob(null);setJobSavedBanner('Application deadline updated. Existing applications retained.');}catch(err){setDeadlineError(err instanceof Error?err.message:'Unable to update application deadline.');}finally{setJobBusy(false);}};
   const [customQuestionInput, setCustomQuestionInput] = useState('');
   const [customQuestions, setCustomQuestions] = useState<string[]>([]);
   const [jobModalStep, setJobModalStep] = useState<1 | 2 | 3>(1);
@@ -267,11 +261,9 @@ export function CompanyDashboardPage() {
     setInternshipStart(relaunch?'':job?.internshipStartDate||'');setInternshipWeeks(job?.internshipDurationWeeks?String(job.internshipDurationWeeks):'');
     setJobLink(job?.jobLink||'');setCustomQuestions(job?.questions.map(q=>q.prompt)||[]);setJobError('');setJobModalStep(1);setShowNewJobForm(true);
   };
-  const changePosting=async(job:InterviewTemplate,patch:Partial<InterviewTemplate>)=>{
-    if(jobBusy)return;setJobBusy(true);setJobError('');
-    try{await savePosting({...job,...patch});setJobSavedBanner('Posting updated. Existing applications retained.');}
-    catch(err){setJobError(err instanceof Error?err.message:'Unable to update posting.');}
-    finally{setJobBusy(false);}
+  const deleteEditingPosting=async()=>{
+    if(!editingJob||jobBusy||!window.confirm('Delete this posting? This is permanent. Postings with applications or retained interviews cannot be deleted.'))return;
+    setJobBusy(true);setJobError('');try{await removePosting(editingJob.id);setShowNewJobForm(false);setEditingJob(null);setJobSavedBanner('Posting deleted.');}catch(err){setJobError(err instanceof Error?err.message:'Unable to delete posting.');}finally{setJobBusy(false);}
   };
   const handleCreateJob = async (e: React.SyntheticEvent,draftOnly=false) => {
     e.preventDefault();
@@ -627,14 +619,9 @@ export function CompanyDashboardPage() {
                         </p>
                       </div>
                     </div>
-                    {(()=>{const job=templates.find(t=>t.id===req.templateId)!;const state=jobPostingState(job);return <div className="requisition-action-grid">
+                    {(()=>{const job=templates.find(t=>t.id===req.templateId)!;return <div className="requisition-action-grid">
                       <span className="requisition-deadline text-xs">{job.postingStartDate?'From '+job.postingStartDate+' · ':''}{job.applicationDeadline?'Closes '+job.applicationDeadline:'No closing date'}</span>
-                      <button type="button" className="profile-outline-button" onClick={()=>{setRoleApplicants(true);setProfileId(null);setDirectoryRole(req.templateId);setActiveTab('candidates')}} aria-label={'View applicants for '+req.roleTitle}><Users size={17}/> View applicants </button><button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(job)}>Edit posting</button>
-                      {(state==='active'||state==='scheduled')&&<button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>{setDeadlineJob(job);setNewDeadline(job.applicationDeadline||'');setDeadlineError('');}}>Extend</button>}
-                      {state==='draft'?null:(state==='active'||state==='scheduled')?<button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>void changePosting(job,{closed:true})}>Close posting</button>:<>
-                        <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(job,true)}>Relaunch</button>
-                        <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>void changePosting(job,{historyHidden:!job.historyHidden})}>{job.historyHidden?'Restore to history':'Remove from history'}</button>
-                      </>}
+                      <button type="button" className="profile-outline-button" onClick={()=>{setRoleApplicants(true);setProfileId(null);setDirectoryRole(req.templateId);setActiveTab('candidates')}} aria-label={'View applicants for '+req.roleTitle}>View applicants</button><button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(job)}>Edit posting</button>
                     </div>})()}
                   </div>
                 ))}
@@ -725,13 +712,6 @@ export function CompanyDashboardPage() {
       {activeTab!=='candidates'&&<CandidateScorecardDrawer initialTab={activeTab==='interviews'?'history':'profile'} candidate={candidates.find(c=>c.id===profileId)??null}
         voiceSettings={voiceSettings} onClose={closeProfile} onUpdateStatus={updateCandidateStatus}
         onUpdateNotes={updateCandidateNotes} applications={candidates} onSelectApplication={setProfileId} returnFocusRef={profileTrigger} />}
-      {deadlineJob&&<div role="dialog" aria-modal="true" aria-labelledby="deadline-dialog-title" className="fixed inset-0 z-50 flex items-center justify-center p-4" onKeyDown={e=>{if(e.key==='Escape'&&!jobBusy)setDeadlineJob(null);}}>
-        <div className="fixed inset-0 bg-black/50" aria-hidden="true" onClick={()=>{if(!jobBusy)setDeadlineJob(null);}}/>
-        <section className="relative z-10 w-full max-w-[520px] rounded-xl border shadow-xl" style={{background:'var(--ws-surface,#fff)',color:'var(--ws-text,#222)',borderColor:'var(--ws-border,#ddd)'}}>
-          <header className="flex items-start justify-between gap-4 border-b px-5 py-4" style={{borderColor:'var(--ws-border,#ddd)'}}><div><h2 id="deadline-dialog-title" className="text-lg font-bold">Change application deadline</h2><p className="mt-1 text-sm" style={{color:'var(--ws-muted,#666)'}}>{deadlineJob.roleTitle}</p></div><button type="button" aria-label="Close deadline dialog" disabled={jobBusy} onClick={()=>setDeadlineJob(null)}><X size={20}/></button></header>
-          <form onSubmit={e=>{e.preventDefault();void saveDeadline();}}><div className="grid gap-4 px-5 py-5"><label className="grid gap-2 text-sm font-medium" htmlFor="new-application-deadline">New end date<DeadlineDatePicker id="new-application-deadline" value={newDeadline} onChange={setNewDeadline} min={deadlineMin} required/></label><p className="rounded-lg border-l-[3px] border-[#aa2630] p-3 text-sm" style={{background:'var(--ws-subtle,#f3f3f3)',color:'var(--ws-muted,#666)'}}>Existing applications will not be affected.</p>{deadlineError&&<p role="alert" className="profile-error">{deadlineError}</p>}</div><footer className="flex flex-wrap justify-end gap-2 border-t px-5 py-4" style={{borderColor:'var(--ws-border,#ddd)'}}><button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>setDeadlineJob(null)}>Cancel</button><button type="submit" className="candidate-directory-view" disabled={jobBusy||!newDeadline}>{jobBusy?'Saving…':'Save changes'}</button></footer></form>
-        </section></div>}
-      {/* Post a Job Modal Box */}
       {showNewJobForm && (
         <div
           role="dialog"
@@ -803,6 +783,8 @@ export function CompanyDashboardPage() {
               >
                 {jobModalStep === 1 && (
                   <div className="space-y-4">
+                    {editingJob&&<section className="posting-management"><header><h3>Posting management</h3><p>Extend or reschedule using the dates below. Changes take effect when saved.</p></header><div className="posting-management-grid"><label>Posting status<SelectDropdown ariaLabel="Posting status" value={editingJob.closed?'closed':'open'} options={[{value:'open',label:'Open / scheduled'},{value:'closed',label:'Closed'}]} onChange={value=>{if(value==='closed'&&!window.confirm('Close this posting when you save? Existing applications are retained.'))return;setEditingJob(prev=>prev?{...prev,closed:value==='closed',openPositions:value==='open'?Math.max(1,prev.openPositions):prev.openPositions}:prev)}}/></label><label>History visibility<SelectDropdown ariaLabel="History visibility" value={editingJob.historyHidden?'hidden':'visible'} options={[{value:'visible',label:'Visible in history'},{value:'hidden',label:'Hidden history'}]} onChange={value=>setEditingJob(prev=>prev?{...prev,historyHidden:value==='hidden'}:prev)}/></label><label>Posting start date<CalendarField value={jobStart} onChange={setJobStart}/></label><label>Closing date<CalendarField value={jobDeadline} onChange={setJobDeadline} min={jobStart||undefined}/></label></div><div className="posting-management-footer"><span>Deleting is permanent and subject to existing application, interview and image restrictions.</span><button type="button" className="profile-outline-button posting-delete" disabled={jobBusy} onClick={()=>void deleteEditingPosting()}>Delete posting</button></div></section>}
+
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
                         <label
@@ -978,7 +960,7 @@ export function CompanyDashboardPage() {
                           className="w-full rounded-lg border border-[#e5d9d4] bg-white px-3.5 py-2 text-sm text-[#281a1c] placeholder:text-[#705b5d]/55 focus:border-[#aa2630] focus:outline-none"
                         />
                       </div>
-                      <div className="sm:col-span-3">
+                      {!editingJob&&<div className="sm:col-span-3">
                         <label
                           htmlFor="modal-job-deadline"
                           className="block text-xs font-medium text-[#281a1c] mb-1.5"
@@ -991,7 +973,7 @@ export function CompanyDashboardPage() {
                           onChange={setJobDeadline}
                           placeholder="Select date"
                         />
-                      </div>
+                      </div>}
                     </div>
                   </div>
                 )}
@@ -999,9 +981,9 @@ export function CompanyDashboardPage() {
                 {jobModalStep === 2 && (
                   <div className="space-y-4">
                     <div className="profile-grid">
-                      <label>Posting start date<input type="date" value={jobStart} onChange={e=>setJobStart(e.target.value)}/></label>
+                      {!editingJob&&<label>Posting start date<CalendarField value={jobStart} onChange={setJobStart}/></label>}
                       <label>Job information link<input type="url" maxLength={1000} value={jobLink} onChange={e=>setJobLink(e.target.value)} placeholder="https://…"/></label>
-                      {jobEmploymentType==='Internship'&&<><label>Internship start date<input type="date" value={internshipStart} onChange={e=>setInternshipStart(e.target.value)}/></label><label>Duration (weeks)<input type="number" min={1} max={260} value={internshipWeeks} onChange={e=>setInternshipWeeks(e.target.value)}/></label></>}
+                      {jobEmploymentType==='Internship'&&<><label>Internship start date<CalendarField value={internshipStart} onChange={setInternshipStart}/></label><label>Duration (weeks)<input type="number" min={1} max={260} value={internshipWeeks} onChange={e=>setInternshipWeeks(e.target.value)}/></label></>}
                     </div>
                     <p className="text-xs">Posting dates use UTC. Applications are accepted through the end of the closing date.</p>
                     <JobImageEditor jobId={editingJob?.id} images={editingJob?.images||[]} token={token||''} changes={imageChanges} onChange={setImageChanges} disabled={jobBusy}/>
@@ -1279,7 +1261,7 @@ export function CompanyDashboardPage() {
                     Cancel
                   </button>
                   {(!editingJob||editingJob.draft)&&<button type="button" className="profile-outline-button" disabled={jobBusy} onClick={e=>void handleCreateJob(e,true)}>Save draft</button>}
-                  {jobModalStep < 3 ? (
+                  {jobModalStep < 3 && (!editingJob||editingJob.draft) ? (
                     <GradientButton
                       type="button"
                       variant="primary"

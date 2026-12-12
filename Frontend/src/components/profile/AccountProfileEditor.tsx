@@ -1,3 +1,4 @@
+import {CalendarField} from '../ui/CalendarField';
 import { GoogleConnectedAccount } from "./GoogleConnectedAccount";
 import { CustomSectionsEditor, CustomSectionContent, CustomSectionIconView, customIcons } from "./CustomProfileSections";
 import { sampleCareer } from '../../data/sampleCareer';
@@ -5,7 +6,7 @@ import { CareerCertifications, CareerExperience, CertificationEditor, Experience
 import { SelectDropdown } from '../ui/SelectDropdown';
 import {PhotoField,ImageFraming} from './ImageFraming';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BadgeCheck, Bell, Briefcase, Building2, CalendarClock, ChartNoAxesColumn, CheckCircle2, Circle, Download, FileText, GraduationCap, Image as ImageIcon, Link2, Shield, SlidersHorizontal, UploadCloud, Pencil, Plus, Trash2, UserRound, Video, X } from 'lucide-react';
+import { BadgeCheck, Bell, Briefcase, Building2, CalendarClock, ChartNoAxesColumn, CheckCircle2, Circle, Download, FileText, GraduationCap, School, BookOpen, Image as ImageIcon, Link2, Shield, SlidersHorizontal, UploadCloud, Pencil, Plus, Trash2, UserRound, Video, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { GitHubConnectedAccount } from './GitHubConnectedAccount';
@@ -319,7 +320,7 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
         <div className="profile-grid">
           <label>Full name<input value={user.name} readOnly/></label>
           <label>Email address<input value={user.email} readOnly/></label>
-          <label>Date of birth <span>(optional)</span><input type="date" value={candidate.dateOfBirth} max={new Date().toISOString().slice(0,10)} min="1900-01-01" onChange={e=>field('dateOfBirth',e.target.value)}/></label>
+          <label>Date of birth <span>(optional)</span><CalendarField value={candidate.dateOfBirth} max={new Date().toISOString().slice(0,10)} min="1900-01-01" onChange={value=>field('dateOfBirth',value)}/></label>
           <label className="profile-full">Address <span>(optional)</span><textarea rows={2} maxLength={600} value={candidate.address} placeholder="City, state and address" onChange={e=>field('address',e.target.value)}/></label>
         </div>
       </section>}
@@ -506,7 +507,7 @@ function DetailsList({rows}:{rows:readonly (readonly [string,ReactNode])[]}) {
 function DegreeSummary({title,record,onEdit}:{title:string;record:DegreeRecord;onEdit?:()=>void}) {
   const status = record.status==='completed'?'Completed':record.status==='pursuing'?'In progress':'Not started';
   return <article className="profile-degree-view">
-    <header><div><p className="profile-muted profile-degree-label">{title}</p><h3>{record.name||'Degree not entered'}</h3><p className="profile-muted">{record.institution||'Institution not entered'}</p><p className="profile-muted">{status}</p></div><div className="education-result-tail">{!record.overall.hidden&&record.overall.value!=null&&<div><strong>{formatResult(record.overall)}</strong><small>Overall result</small></div>}{onEdit&&<RecordPencil label={"Edit "+title+" education"} onClick={onEdit}/>}</div></header>
+    <header><div className="career-record-with-icon"><GraduationCap size={17} aria-hidden="true"/><div><p className="profile-muted profile-degree-label">{title}</p><h3>{record.name||'Degree not entered'}</h3><p className="profile-muted">{record.institution||'Institution not entered'}</p><p className="profile-muted">{status}</p></div></div><div className="education-result-tail">{!record.overall.hidden&&record.overall.value!=null&&<div><strong>{formatResult(record.overall)}</strong><small>Overall result</small></div>}{onEdit&&<RecordPencil label={"Edit "+title+" education"} onClick={onEdit}/>}</div></header>
 
   </article>;
 }
@@ -520,7 +521,7 @@ function EducationContent({candidate:c,expanded=false,onEdit,onEditRecord}:{cand
   const degrees=[...(undergraduate&&undergraduate.status!=='not_started'?[{title:'Undergraduate',record:undergraduate}]:[]),...(c?.postgraduate&&c.postgraduate.status!=='not_started'?[{title:'Postgraduate',record:c.postgraduate}]:[]),...(c?.additionalDegrees??[]).filter(d=>d.status!=='not_started').map((record,i)=>({title:'Additional qualification '+(i+1),record}))];
   const schoolRows=[{label:'Class 10',school:c?.school,result:c?.grade10},{label:'Class 12',school:c?.higherSecondarySchool,result:c?.grade12}].filter(row=>expanded||row.school||row.result?.value!=null);
   if(!expanded&&!schoolRows.length&&!degrees.length)return <p className="profile-muted">No education added yet.</p>;
-  return <div className="profile-education-content">{(expanded||schoolRows.length>0)&&<><h3>School education</h3><div className="profile-school-records">{schoolRows.map(({label,school,result})=><article key={label}><div><small>{label}</small><h3>{school||'School not entered'}</h3></div><div className="education-result-tail">{result&&!result.hidden&&result.value!=null&&<strong className="profile-school-result">{formatResult(result)}</strong>}<RecordPencil label={'Edit '+label} onClick={()=>onEditRecord?onEditRecord(label==='Class 10'?'school10':'school12'):onEdit()}/></div></article>)}</div></>}{(expanded||degrees.length>0)&&<><h3>Higher education</h3>{degrees.length?degrees.map(({title,record})=><DegreeSummary key={record.id} title={title} record={record} onEdit={()=>onEditRecord?onEditRecord(record.id):onEdit()}/>):<p className="profile-muted">No degrees recorded yet.</p>}</>}</div>;
+  return <div className="profile-education-content">{(expanded||schoolRows.length>0)&&<><h3>School education</h3><div className="profile-school-records">{schoolRows.map(({label,school,result})=><article key={label}><div className="career-record-with-icon">{label==='Class 10'?<School size={17} aria-hidden="true"/>:<BookOpen size={17} aria-hidden="true"/>}<div><small>{label}</small><h3>{school||'School not entered'}</h3></div></div><div className="education-result-tail">{result&&!result.hidden&&result.value!=null&&<strong className="profile-school-result">{formatResult(result)}</strong>}<RecordPencil label={'Edit '+label} onClick={()=>onEditRecord?onEditRecord(label==='Class 10'?'school10':'school12'):onEdit()}/></div></article>)}</div></>}{(expanded||degrees.length>0)&&<><h3>Higher education</h3>{degrees.length?degrees.map(({title,record})=><DegreeSummary key={record.id} title={title} record={record} onEdit={()=>onEditRecord?onEditRecord(record.id):onEdit()}/>):<p className="profile-muted">No degrees recorded yet.</p>}</>}</div>;
 }
 
 function ProfileCompletion({ candidate, hasResume, hasPhoto, onEdit }: {candidate?:CandidateDetails;hasResume:boolean;hasPhoto:boolean;onEdit:(section:SettingsSection)=>void}) {
