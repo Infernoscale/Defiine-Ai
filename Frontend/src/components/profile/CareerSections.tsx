@@ -1,4 +1,4 @@
-import { Briefcase, GraduationCap, BadgeCheck, Plus, Pencil } from 'lucide-react';
+import { Plus, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import type { Certification, SharedCareerProfile, WorkExperience } from '../../types/profile';
 import './career-profile.css';
@@ -26,7 +26,6 @@ export function CareerExperience({ entries = [], onEdit }: { entries?: WorkExper
   if (!entries.length) return <p className="career-empty">No work experience added yet.</p>;
   const sorted = [...entries].sort((a, b) => b.startMonth.localeCompare(a.startMonth));
   return <ul className="career-entries">{sorted.map(entry => <li key={entry.id}>
-    <span className="career-entry-icon"><Briefcase size={18} aria-hidden="true"/></span>
     <div className="career-record-copy"><h3>{entry.title}</h3><p>{entry.company}</p>
       {entry.description && <p className="career-entry-description">{entry.description}</p>}
     </div>
@@ -39,7 +38,6 @@ export function CareerCertifications({ entries = [], onEdit }: { entries?: Certi
   return <ul className="career-entries">{entries.map(entry => {
     const href = credentialURL(entry.url);
     return <li key={entry.id}>
-      <span className="career-entry-icon"><BadgeCheck size={18} aria-hidden="true"/></span>
       <div className="career-record-copy"><h3>{entry.name}</h3><p>{entry.issuer}</p>
         {href && <a className="career-link" href={href} target="_blank" rel="noopener noreferrer">View credential</a>}
       </div>
@@ -49,7 +47,7 @@ export function CareerCertifications({ entries = [], onEdit }: { entries?: Certi
 }
 
 export function SharedCareerDetails({ profile }: { profile: SharedCareerProfile }) {
-  return <div className="shared-career-details">
+  return <div className="shared-career-details"><div className="shared-career-main">
     {(profile.headline || profile.location || profile.about) && <section>
       <h4>About</h4>
       {profile.headline && <p className="career-shared-headline">{profile.headline}</p>}
@@ -58,10 +56,11 @@ export function SharedCareerDetails({ profile }: { profile: SharedCareerProfile 
     </section>}
     <section><h4>Work experience</h4><CareerExperience entries={profile.experience}/></section>
     {(profile.college || profile.degree) && <section><h4>Education</h4>
-      <div className="career-education"><GraduationCap size={19} aria-hidden="true"/><div><strong>{profile.degree}</strong><p>{profile.college}</p></div></div>
+      <div className="career-education"><div><strong>{profile.degree}</strong><p>{profile.college}</p></div></div>
     </section>}
     <section><h4>Certifications</h4><CareerCertifications entries={profile.certifications}/></section>
-    {(profile.links || profile.customLinks?.length) && <section><h4>Links &amp; socials</h4><ProfileLinksList links={profile.links} customLinks={profile.customLinks}/></section>}
+    </div>
+    {(profile.links || profile.customLinks?.length) && <section className="shared-career-links"><h4>Links &amp; socials</h4><ProfileLinksList links={profile.links} customLinks={profile.customLinks}/></section>}
   </div>;
 }
 

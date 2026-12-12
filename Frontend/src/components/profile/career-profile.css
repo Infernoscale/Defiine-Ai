@@ -131,3 +131,25 @@
 @media(max-width:650px) { .career-entries > li { grid-template-columns:minmax(0,1fr); } .career-record-tail { grid-column:1; justify-content:space-between; text-align:left; flex-wrap:wrap; } }
 .profile-overview .career-entries,.shared-career-details .career-entries { container-type:inline-size; }
 @container (max-width:430px) { .career-entries > li { grid-template-columns:minmax(0,1fr); } .career-record-tail { grid-column:1; justify-content:space-between; text-align:left; flex-wrap:wrap; } }
+
+/* Profile display only: retain semester fields in Settings and all stored data. */
+.workspace-shell .profile-overview .profile-semester-ledger,
+.workspace-shell .profile-overview .profile-degree-view > progress.profile-progress { display:none; }
+.workspace-shell .profile-overview .profile-education-content > h3 { display:none; }
+.workspace-shell .profile-overview .profile-education-content { gap:6px; }
+.workspace-shell .profile-overview .profile-education-content .profile-school-records { padding-inline-start:12px; }
+.workspace-shell .profile-overview .profile-education-content .profile-degree-view { padding:8px 0 8px 12px; min-width:0; }
+.workspace-shell .profile-overview .profile-education-content .profile-degree-view header { min-width:0; gap:10px; flex-wrap:wrap; }
+.workspace-shell .profile-overview .profile-education-content .profile-degree-view header > div:first-child { min-width:0; overflow-wrap:anywhere; }
+.workspace-shell .profile-overview .profile-school-records article { min-width:0; gap:8px; flex-wrap:wrap; }
+.workspace-shell .profile-overview .profile-school-records article > div:first-child { min-width:0; overflow-wrap:anywhere; }
+.application-review-dialog .application-review-rows > div { gap:8px; padding-block:8px; align-items:start; min-width:0; }
+.application-review-dialog .application-review-rows > div > div { min-width:0; overflow-wrap:anywhere; }
+.application-review-dialog .application-review-rows > div > strong { flex:none; white-space:normal; text-align:right; }
+.shared-career-main { display:grid; gap:10px; min-width:0; }
+.shared-career-details .shared-career-main > section { padding-top:10px; min-width:0; }
+.shared-career-details .shared-career-main > section:first-child { border-top:0; padding-top:0; }
+.shared-career-details .shared-career-main > section > h4 { font-size:16px; margin-bottom:5px; }
+.shared-career-details .shared-career-main > section > p { padding-inline-start:12px; overflow-wrap:anywhere; }
+.shared-career-details .shared-career-links { border:1px solid var(--ws-border,#ddd); border-radius:9px; padding:12px; min-width:0; overflow-wrap:anywhere; }
+.shared-career-details .shared-career-links h4 { font-size:16px; }
