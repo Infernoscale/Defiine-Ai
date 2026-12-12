@@ -1,3 +1,4 @@
+import { CandidateInterviews } from '../components/dashboard/CandidateInterviews';
 import { WorkspaceOverview } from '../components/dashboard/WorkspaceOverview';
 import overviewIllustration from '../assets/editorial/cta-seeker.webp';
 import './workspace-layout-options.css';
@@ -23,11 +24,10 @@ import {
   Search,
   Settings as SettingsIcon,
   User as UserIcon,
-  Video,
   Volume2,
   X,
 } from 'lucide-react';
-import { DefineLogo, GradientButton, StatusPill } from '../components/layout/BrandPrimitives';
+import { DefineLogo, GradientButton } from '../components/layout/BrandPrimitives';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import type { InterviewTemplate, TranscriptTurn } from '../types/domain';
@@ -44,6 +44,7 @@ type CandidateTab =
   | 'dashboard'
   | 'browse'
   | 'applied'
+  | 'interviews'
   | 'upcoming'
   | 'history'
   | 'profile'
@@ -59,9 +60,8 @@ const NAV_ITEMS: {
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'browse', label: 'Browse Jobs', icon: Compass },
   { id: 'applied', label: 'Applied Jobs', icon: Briefcase },
-  { id: 'upcoming', label: 'Upcoming Interviews', icon: CalendarClock },
-  { id: 'history', label: 'Interview History', icon: History },
-  { id: 'profile', label: 'Profile', icon: UserIcon },
+  { id: 'interviews', label: 'Interviews', icon: CalendarClock },
+  { id: 'profile', label: 'My Profile', icon: UserIcon },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
@@ -97,6 +97,11 @@ export function CandidateDashboardPage() {
   const [activeTab, setActiveTab] = useState<CandidateTab>(() => {
     {
       const tab = new URLSearchParams(window.location.search).get('tab');
+      if (tab === 'upcoming' || tab === 'history') return tab;
+      if (tab === 'interviews') {
+        const filter = new URLSearchParams(window.location.search).get('filter');
+        return filter === 'upcoming' || filter === 'history' ? filter : 'interviews';
+      }
       const match = NAV_ITEMS.find(item => item.id === tab);
       if (match) return match.id;
       if (tab === 'support') return 'support';
@@ -105,7 +110,7 @@ export function CandidateDashboardPage() {
   });
   useEffect(() => {
     const url=new URL(window.location.href);
-    if(url.pathname.replace(/\/$/,'') === '/candidate') {url.searchParams.set('tab',activeTab);window.history.replaceState(window.history.state,'',url);}
+    if(url.pathname.replace(/\/$/,'') === '/candidate') {const interviews=activeTab==='interviews'||activeTab==='upcoming'||activeTab==='history';url.searchParams.set('tab',interviews?'interviews':activeTab);if(interviews)url.searchParams.set('filter',activeTab==='interviews'?'all':activeTab);else url.searchParams.delete('filter');window.history.replaceState(window.history.state,'',url);}
   },[activeTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -161,7 +166,7 @@ export function CandidateDashboardPage() {
 
   const hasApplied = (id: string) => appliedJobs.some(job => job.id === id);
   const upcomingJobs = appliedJobs.filter(job => { const record = myRecords.find(r => r.roleId === job.id); return !!record?.interviewSchedule && !record.interviewedAt && !record.interviewTerminatedAt && record.status !== 'Rejected' && record.status !== 'Hired'; });
-  const completedRecords = myRecords.flatMap(r=>[...(r.previousRounds||[]).map(round=>({id:r.id+':'+round.round,roleTitle:r.roleTitle,round:round.round,overallScore:round.overallScore,completedAt:round.completedAt,summary:round.summary||'Interview completed.'})),...(r.interviewedAt?[{id:r.id+':'+(r.interviewRound||1),roleTitle:r.roleTitle,round:r.interviewRound||1,overallScore:r.overallScore,completedAt:r.interviewedAt,summary:r.summary}]:[])]).sort((a,b)=>b.completedAt.localeCompare(a.completedAt));
+  const completedRecords = myRecords.flatMap(r=>[...(r.previousRounds||[]).map(round=>({id:r.id+':'+round.round,roleId:r.roleId,roleTitle:r.roleTitle,round:round.round,overallScore:round.overallScore,completedAt:round.completedAt,summary:round.summary||'Interview completed.'})),...(r.interviewedAt?[{id:r.id+':'+(r.interviewRound||1),roleId:r.roleId,roleTitle:r.roleTitle,round:r.interviewRound||1,overallScore:r.overallScore,completedAt:r.interviewedAt,summary:r.summary}]:[])]).sort((a,b)=>b.completedAt.localeCompare(a.completedAt));
   const kpis = useMemo(() => {
     const completed = completedRecords;
     const avgScore =
@@ -299,7 +304,7 @@ export function CandidateDashboardPage() {
           <p className="workspace-nav-label">Candidate workspace</p>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active = activeTab === item.id || (item.id === 'interviews' && (activeTab === 'upcoming' || activeTab === 'history'));
             return (
               <button
                 key={item.id}
@@ -400,7 +405,7 @@ export function CandidateDashboardPage() {
         {/* Main Content */}
         <main className="workspace-content flex-1 px-4 py-7 sm:px-8 lg:px-10 max-w-[1440px] w-full mx-auto space-y-6" data-workspace-section={activeTab}>
           {activeTab === 'dashboard' && user && (!user.hasPassword || !user.githubConnected) && <div className="grid gap-2">
-            {!user.hasPassword && <section className="rounded-lg border border-[var(--ws-border)] bg-[var(--ws-surface)] px-4 py-3 text-[var(--ws-text)] flex items-center flex-wrap gap-3"><span className="w-10 h-10 shrink-0 grid place-items-center rounded-md bg-[var(--ws-subtle)]"><LockKeyhole size={21}/></span><div className="flex-1 min-w-[180px]"><h2 className="text-sm font-semibold">Add a password to your account</h2><p className="text-xs mt-1 text-[var(--ws-muted)]">Sign in with email and password alongside your connected account.</p></div><button type="button" className="browse-apply-button" onClick={()=>{setSettingsSection('security');setActiveTab('settings');}}>Create password</button></section>}
+            {!user.hasPassword && <section className="rounded-lg border border-[var(--ws-border)] bg-[var(--ws-surface)] px-4 py-3 text-[var(--ws-text)] flex items-center flex-wrap gap-3 account-password-card"><span className="w-10 h-10 shrink-0 grid place-items-center rounded-md bg-[var(--ws-subtle)]"><LockKeyhole size={21} className="account-password-lock-icon"/></span><div className="flex-1 min-w-[180px]"><h2 className="text-sm font-semibold">Add a password to your account</h2><p className="text-xs mt-1 text-[var(--ws-muted)]">Sign in with email and password alongside your connected account.</p></div><button type="button" className="browse-apply-button" onClick={()=>{setSettingsSection('security');setActiveTab('settings');}}>Create password</button></section>}
             <GitHubConnectedAccount compact/>
           </div>}
           {applyToast && (
@@ -744,102 +749,16 @@ export function CandidateDashboardPage() {
 
           {activeTab === 'applied' && <AppliedJobs jobs={appliedJobs} records={myRecords} dates={appliedDates} selectedJob={selectedJob} onSelect={setSelectedJob} onBrowse={()=>setActiveTab('browse')}/>}
 
-          {activeTab === 'upcoming' && (
-            <div className="space-y-5">
-              <div className="border-b border-[#eee5e2] pb-5">
-                <h1 className="font-display text-2xl font-bold text-[#281a1c]">
-                  Upcoming Interviews
-                </h1>
-                <p className="mt-0.5 text-sm text-[#705b5d]">
-                  Get ready for your next AI interview
-                </p>
-              </div>
-              {upcomingJobs.length === 0 ? (
-                <div className="rounded-2xl border border-[#eee5e2] bg-white p-8 text-center text-sm text-[#705b5d]">
-                  No interviews are currently pending. Browse jobs to find your next opportunity.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {upcomingJobs.map((job) => {
-                    const rec = myRecords.find((r) => r.roleId === job.id);
-                    const statusLabel = rec?.status ?? 'Invited';
-                    return (
-                      <div
-                        key={job.id}
-                        className="rounded-2xl border border-[#eee5e2] bg-white px-6 py-5 flex flex-wrap items-center justify-between gap-4"
-                      >
-                        <div className="space-y-1">
-                          <h3 className="font-display text-base font-bold text-[#281a1c]">
-                            {job.roleTitle}
-                          </h3>
-                          <p className="text-xs text-[#705b5d]">
-                            {job.department} · AI Interview
-                          </p>
-                          <p className="text-xs font-medium text-[#514042]">
-                            Round {rec?.interviewRound||1}
-                          </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-3">
-                          <span className="inline-flex items-center gap-1.5 text-xs text-[#705b5d]">
-                            <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                            {rec?.interviewSchedule ? `${new Date(rec.interviewSchedule.startsAt).toLocaleString()} · ${rec.interviewSchedule.durationMinutes} min` : 'Awaiting scheduling'}
-                          </span>
-                          <StatusPill status={statusLabel} />
-                          <GradientButton
-                            type="button"
-                            variant="primary"
-                            size="sm"
-                            onClick={() => handleStartInterview(job)}
-                          >
-                            <Video className="h-3.5 w-3.5" aria-hidden="true" />
-                            Start Interview
-                          </GradientButton>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeTab === 'history' && (
-            <div className="space-y-5">
-              <div className="border-b border-[#eee5e2] pb-5">
-                <h1 className="font-display text-2xl font-bold text-[#281a1c]">
-                  Interview History
-                </h1>
-                <p className="mt-0.5 text-sm text-[#705b5d]">
-                  Completed interviews and AI rubric feedback
-                </p>
-              </div>
-              {completedRecords.length === 0 ? (
-                <div className="rounded-2xl border border-[#eee5e2] bg-white p-8 text-center text-sm text-[#705b5d]">
-                  No completed interviews recorded for {user?.email} yet.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {completedRecords.map((rec) => (
-                    <div
-                      key={rec.id}
-                      className="rounded-2xl border border-[#eee5e2] bg-white p-5 space-y-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-display text-base font-bold text-[#281a1c]">
-                          {rec.roleTitle} · Round {rec.round}
-                        </h3>
-                        <span className="font-display text-sm font-bold text-[#aa2630]">
-                          {rec.overallScore}%
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#705b5d]">{new Date(rec.completedAt).toLocaleString()}</p>
-                      <p className="text-xs text-[#514042]">{rec.summary}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+          {(activeTab === 'interviews' || activeTab === 'upcoming' || activeTab === 'history') && (
+            <CandidateInterviews
+              filter={activeTab === 'interviews' ? 'all' : activeTab}
+              onFilter={filter=>setActiveTab(filter === 'all' ? 'interviews' : filter)}
+              jobs={upcomingJobs}
+              records={myRecords}
+              completed={completedRecords}
+              token={token||''}
+              onJoin={handleStartInterview}
+            />
           )}
 
           {activeTab === 'profile' && (
