@@ -33,6 +33,9 @@ import { usePlatform } from '../context/PlatformContext';
 import type { InterviewTemplate, TranscriptTurn } from '../types/domain';
 import {jobPostingState,safeJobLink} from '../utils/jobPosting';
 import { BrowseJobs } from '../components/dashboard/BrowseJobs';
+import { AppliedJobs } from '../components/dashboard/AppliedJobs';
+import { GitHubConnectedAccount } from '../components/profile/GitHubConnectedAccount';
+import { LockKeyhole } from 'lucide-react';
 import { ApplicationReview } from '../components/dashboard/ApplicationReview';
 import {AgentAnimationPreference} from '../components/interview/AgentAnimationPreference';
 import {ApplicationJourney} from '../components/dashboard/ApplicationJourney';
@@ -396,7 +399,10 @@ export function CandidateDashboardPage() {
 
         {/* Main Content */}
         <main className="workspace-content flex-1 px-4 py-7 sm:px-8 lg:px-10 max-w-[1440px] w-full mx-auto space-y-6" data-workspace-section={activeTab}>
-          {activeTab === 'dashboard' && user?.authProvider === 'google' && !user.hasPassword && <section className="profile-section"><h2>Add a password to your account</h2><p>Keep Google sign-in and optionally use your email and password.</p><button type="button" className="hero-cta hero-cta-primary" onClick={()=>{setSettingsSection('security');setActiveTab('settings');}}>Create password</button></section>}
+          {activeTab === 'dashboard' && user && (!user.hasPassword || !user.githubConnected) && <div className="grid gap-2">
+            {!user.hasPassword && <section className="rounded-lg border border-[var(--ws-border)] bg-[var(--ws-surface)] px-4 py-3 text-[var(--ws-text)] flex items-center flex-wrap gap-3"><span className="w-10 h-10 shrink-0 grid place-items-center rounded-md bg-[var(--ws-subtle)]"><LockKeyhole size={21}/></span><div className="flex-1 min-w-[180px]"><h2 className="text-sm font-semibold">Add a password to your account</h2><p className="text-xs mt-1 text-[var(--ws-muted)]">Sign in with email and password alongside your connected account.</p></div><button type="button" className="browse-apply-button" onClick={()=>{setSettingsSection('security');setActiveTab('settings');}}>Create password</button></section>}
+            <GitHubConnectedAccount compact/>
+          </div>}
           {applyToast && (
             <div className="flex items-center gap-2 rounded-2xl border border-[#c5a09b]/40 bg-white px-4 py-3 text-sm font-medium text-[#281a1c] shadow-xs">
               <CheckCircle2 className="h-4 w-4 text-[#aa2630]" aria-hidden="true" />
@@ -405,7 +411,7 @@ export function CandidateDashboardPage() {
           )}
 
           {activeTab==='settings'&&reviewJob&&<div className="application-resume-banner"><span>Application in progress · {reviewJob.roleTitle}</span><button type="button" className="hero-cta hero-cta-primary" onClick={()=>setActiveTab('browse')}>Continue application</button></div>}
-          {reviewJob&&activeTab==='browse'?<ApplicationReview job={templates.find(t=>t.id===reviewJob.id)||reviewJob} name={user?.name||''} email={user?.email||''} busy={applyBusy} error={applyError} onBack={()=>{setReviewJob(null);setApplyError('');}} onEdit={section=>{setSettingsSection(section);setActiveTab('settings');}} onSubmit={()=>void handleApplyJob(templates.find(t=>t.id===reviewJob.id)||reviewJob)}/>:
+          {
           activeInterviewJob ? (
             <div className="space-y-6 max-w-3xl">
               <button
@@ -493,7 +499,7 @@ export function CandidateDashboardPage() {
                 </div>
               </form>
             </div>
-          ) : selectedJob && activeTab==='applied' ? (
+          ) : selectedJob && activeTab==='applied' && !hasApplied(selectedJob.id) ? (
             <div className="space-y-6">
               <button
                 type="button"
@@ -734,110 +740,9 @@ export function CandidateDashboardPage() {
                   ]}
                 />
               </section>}
-              {activeTab==='browse'&&<BrowseJobs jobs={filteredJobs} allJobs={templates} token={token||''} userId={user?.id||''} hasApplied={hasApplied} onApply={job=>{setReviewJob(job);setApplyError('');}} onTrack={job=>{setSelectedJob(job);setActiveTab('applied');}} formatSalary={formatSalaryRange}/>}
+              {activeTab==='browse'&&<BrowseJobs jobs={filteredJobs} allJobs={templates} token={token||''} userId={user?.id||''} hasApplied={hasApplied} onApply={job=>{setReviewJob(job);setApplyError('');}} onTrack={job=>{setSelectedJob(job);setReviewJob(null);setActiveTab('applied');}} formatSalary={formatSalaryRange} reviewJob={reviewJob} onReviewClose={()=>{setReviewJob(null);setApplyError('');}} reviewPanel={close=>reviewJob&&<ApplicationReview key={reviewJob.id} inline job={templates.find(t=>t.id===reviewJob.id)||reviewJob} name={user?.name||''} email={user?.email||''} busy={applyBusy} error={applyError} onBack={()=>{setReviewJob(null);setApplyError('');}} onClose={close} onEdit={section=>{setSettingsSection(section);setActiveTab('settings');}} onSubmit={()=>void handleApplyJob(templates.find(t=>t.id===reviewJob.id)||reviewJob)}/>}/> }
 
-          {activeTab === 'applied' && (
-            <div className="space-y-5">
-              <div className="border-b border-[#eee5e2] pb-5">
-                <h1 className="font-display text-2xl font-bold text-[#281a1c]">
-                  Applied Jobs
-                </h1>
-                <p className="mt-0.5 text-sm text-[#705b5d]">
-                  Track the roles you&apos;ve applied to
-                </p>
-              </div>
-              {appliedJobs.length === 0 ? (
-                <div className="rounded-2xl border border-[#eee5e2] bg-white p-8 text-center space-y-3">
-                  <p className="text-sm text-[#705b5d]">
-                    You haven&apos;t applied to any roles yet.
-                  </p>
-                  <GradientButton
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    onClick={() => setActiveTab('browse')}
-                  >
-                    Browse Recommended Jobs
-                  </GradientButton>
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-[#eee5e2] bg-white overflow-hidden">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-[#eee5e2] text-xs font-medium text-[#705b5d]">
-                          <th className="px-6 py-3.5">Job</th>
-                          <th className="px-4 py-3.5">Status</th>
-                          <th className="px-4 py-3.5">Applied</th>
-                          <th className="px-4 py-3.5">Interview score</th>
-                          <th className="px-4 py-3.5">Interview</th>
-                          <th className="px-6 py-3.5">AI Feedback</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#eee5e2]">
-                        {appliedJobs.map((job) => {
-                          const rec = myRecords.find((r) => r.roleId === job.id);
-                          const statusLabel = rec?.status ?? 'New';
-                          const appliedDate =
-                            rec?.appliedAt?.slice(0, 10) ??
-                            appliedDates[job.id] ??
-                            'Today';
-                          const score = rec?.overallScore ?? 0;
-                          const interviewDone = Boolean(
-                            rec && rec.interviewedAt
-                          );
-                          const feedback = rec?.summary || 'Under review';
-                          return (
-                            <tr
-                              key={job.id}
-                              onClick={() => setSelectedJob(job)}
-                              className="hover:bg-[#fcf9f7] transition-colors cursor-pointer"
-                            >
-                              <td className="px-6 py-4">
-                                <button type="button" className="font-semibold text-[#281a1c] text-left hover:underline" onClick={e=>{e.stopPropagation();setSelectedJob(job);}} aria-label={'View application for '+job.roleTitle}>
-                                  {job.roleTitle}
-                                </button>
-                                <p className="text-xs text-[#705b5d]">
-                                  {job.department} · {job.location}
-                                </p>
-                              </td>
-                              <td className="px-4 py-4">
-                                <StatusPill status={statusLabel} />
-                              </td>
-                              <td className="px-4 py-4 text-xs tabular-nums text-[#514042]">
-                                {appliedDate}
-                              </td>
-                              <td className="px-4 py-4">
-                                <div className="flex items-center gap-2.5">
-                                  <div className="h-1.5 w-16 overflow-hidden rounded-full bg-[#f4eae6]">
-                                    <div
-                                      className="h-full rounded-full bg-[#aa2630]"
-                                      style={{
-                                        width: `${Math.min(100, Math.max(0, score))}%`,
-                                      }}
-                                    />
-                                  </div>
-                                  <span className="text-xs font-semibold tabular-nums text-[#281a1c]">
-                                    {score}
-                                  </span>
-                                </div>
-                              </td>
-                              <td className="px-4 py-4">
-                                {rec?.interviewTerminatedAt?<span>Ended by recruiter</span>:<StatusPill status={interviewDone ? 'Completed' : 'Pending'} />}
-                              </td>
-                              <td className="px-6 py-4 text-xs text-[#514042] max-w-xs truncate">
-                                {feedback}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+          {activeTab === 'applied' && <AppliedJobs jobs={appliedJobs} records={myRecords} dates={appliedDates} selectedJob={selectedJob} onSelect={setSelectedJob} onBrowse={()=>setActiveTab('browse')}/>}
 
           {activeTab === 'upcoming' && (
             <div className="space-y-5">

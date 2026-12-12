@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {Building2,ChevronRight} from 'lucide-react';
+import {Building2,ChevronRight,Info,Link2} from 'lucide-react';
 import {fetchJobCompany,fetchJobCompanyLogo,type JobCompanyProfile} from '../../api/client';
 import type {InterviewTemplate} from '../../types/domain';
 import {ProfileLinksList} from '../profile/ProfileLinks';
@@ -36,7 +36,7 @@ export function JobCompanyPanel({company}:{company:CompanyData}) {
  return <div className="job-company-content">
   {company.loading?<p role="status">Loading company profile…</p>:company.error?<><p role="alert">{company.error}</p><button type="button" className="profile-outline-button" onClick={company.retry}>Try again</button></>:!details?<p>Company profile is not available for this posting.</p>:<>
    <div className="job-company-identity"><img className="job-company-cover" src={defaultCover(true)} alt=""/><div className="job-company-identity-row"><JobCompanyLogo logo={company.logo} name={company.data?.name}/><div><h2>{company.data?.name||'Hiring organization'}</h2><p>{[details.industry,details.location].filter(Boolean).join(' · ')}</p></div></div></div>
-   <nav className="browse-collection-tabs" aria-label="Company profile sections">{([['overview','Overview'],['organization','Organization'],['links','Links & socials']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</nav>
+   <nav className="browse-collection-tabs" aria-label="Company profile sections">{([['overview','Overview',Info],['organization','Organization',Building2],['links','Links & socials',Link2]] as const).map(([id,label,Icon])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={15}/>{label}</button>)}</nav>
    {tab==='overview'&&<section><h3>About the organization</h3><p>{details.description||'No organization description provided.'}</p></section>}
    {tab!=='links'&&<section><h3>Organization details</h3><dl className="job-company-facts">{[['Industry',details.industry],['Team size',details.size],['Location',details.location],['Address',details.address]].filter(([,value])=>value).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>}
    {tab==='links'&&<section><h3>Links &amp; socials</h3><ProfileLinksList company links={{...details.links,website:details.website}} customLinks={details.customLinks}/></section>}

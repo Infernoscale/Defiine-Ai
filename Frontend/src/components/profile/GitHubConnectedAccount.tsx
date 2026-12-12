@@ -13,7 +13,7 @@ export function hasPendingGitHubLink(search:string){
  return Boolean(read()&&(q.has('code')||q.has('error')||q.has('state')));
 }
 
-export function GitHubConnectedAccount(){
+export function GitHubConnectedAccount({compact=false}:{compact?:boolean}={}){
  const {user,token}=useAuth();
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -32,6 +32,7 @@ export function GitHubConnectedAccount(){
    window.location.assign(url.href);
   }catch(err){clear();setError(err instanceof Error?err.message:'Unable to connect GitHub.');setBusy(false);}
  };
+ if(compact){if(!user||user.githubConnected)return null;return <section className="rounded-lg border border-[var(--ws-border)] bg-[var(--ws-surface)] px-4 py-3 text-[var(--ws-text)]"><div className="flex items-center gap-3 flex-wrap"><span className="w-10 h-10 shrink-0 grid place-items-center rounded-md bg-[var(--ws-subtle)]"><Github size={21}/></span><div className="flex-1 min-w-[180px]"><h2 className="text-sm font-semibold">Connect your GitHub account</h2><p className="text-xs mt-1 text-[var(--ws-muted)]">Link GitHub to your existing Define-Ai account.</p></div><button type="button" className="profile-outline-button inline-flex items-center gap-2" disabled={!token||busy||Boolean(preview)} onClick={()=>void connect()}><Github size={16}/>{busy?'Connecting…':'Connect GitHub'}</button></div>{preview&&<p className="text-xs mt-2">Account linking requires the live backend.</p>}{error&&<p className="profile-error" role="alert">{error}</p>}</section>;}
  return <section className="profile-settings-group">
   <header><h2>Connected accounts</h2><p>Use a connected GitHub account to sign in to your existing workspace.</p></header>
   <div className="profile-security-row"><div className="security-method"><Github size={22} aria-hidden="true"/><div><strong>GitHub</strong><p>{user?.githubConnected?'Connected':'Connect a GitHub account with your verified account email.'}</p></div></div>
