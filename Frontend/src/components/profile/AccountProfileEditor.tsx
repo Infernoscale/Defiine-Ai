@@ -1,3 +1,4 @@
+import { OwnResumeFile } from './ResumeFileRow';
 import {CalendarField} from '../ui/CalendarField';
 import { GoogleConnectedAccount } from "./GoogleConnectedAccount";
 import { CustomSectionsEditor, CustomSectionContent, CustomSectionIconView, customIcons } from "./CustomProfileSections";
@@ -6,7 +7,7 @@ import { CareerCertifications, CareerExperience, CertificationEditor, Experience
 import { SelectDropdown } from '../ui/SelectDropdown';
 import {PhotoField,ImageFraming} from './ImageFraming';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BadgeCheck, Bell, Briefcase, Building2, CalendarClock, ChartNoAxesColumn, CheckCircle2, Circle, Download, FileText, GraduationCap, School, BookOpen, Image as ImageIcon, Link2, Shield, SlidersHorizontal, UploadCloud, Pencil, Plus, Trash2, UserRound, Video, X } from 'lucide-react';
+import { BadgeCheck, Bell, Briefcase, Building2, CalendarClock, ChartNoAxesColumn, CheckCircle2, Circle, FileText, GraduationCap, School, BookOpen, Image as ImageIcon, Link2, Shield, SlidersHorizontal, UploadCloud, Pencil, Plus, Trash2, UserRound, Video, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { GitHubConnectedAccount } from './GitHubConnectedAccount';
@@ -102,14 +103,6 @@ function FileField({kind,disabled}:{kind:ProfileFileKind;disabled:boolean}) {
     setBusy(true);setError('');
     try{await upload(kind,f);}catch(e){setError(errorMessage(e));}finally{setBusy(false);}
   };
-  const download=async()=>{
-    setError('');
-    try{
-      const blob=await file(kind);
-      if(!blob){setError('This sample shows file metadata only. Choose a sample PDF from your device to preview download.');return;}
-      const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=meta?.name||'resume.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    }catch(e){setError(errorMessage(e));}
-  };
   const label = (meta ? 'Change ' : 'Upload ') + kind;
   if(isLogo)return <div className="profile-file company-logo-file">
     {meta&&<div className="file-line has-file">
@@ -132,20 +125,15 @@ function FileField({kind,disabled}:{kind:ProfileFileKind;disabled:boolean}) {
     {error&&<p role="alert" className="profile-error">{error}</p>}
   </div>;
   return <div className="profile-file">
-    <div className={'file-line'+(meta?' has-file':' is-empty')+(drag?' is-dragging':'')}
+    <div className={'file-line'+(meta?' has-file resume-settings-saved':' is-empty')+(drag?' is-dragging':'')}
       onDragOver={e=>{e.preventDefault();if(!busy&&!disabled)setDrag(true);}}
       onDragLeave={()=>setDrag(false)}
       onDrop={e=>{e.preventDefault();setDrag(false);void choose(e.dataTransfer.files[0]);}}>
-      {isLogo ? <CompanyLogo className="profile-logo-large" fallback="C"/> : <FileText size={25} aria-hidden="true"/>}
-      <div className="profile-file-text">
-        <strong>{busy?'Saving…':drag?'Drop file here':meta?.name??(isLogo?'Company logo':'Resume')}</strong>
-        <span>{meta?formatBytes(meta.size)+' · ':''}{isLogo?'PNG or JPEG, up to 2 MB':'PDF, up to 10 MB'}</span>{!meta&&<span className="file-drop-hint">Drag and drop here, or choose a file.</span>}
-      </div>
+      {meta?<OwnResumeFile disabled={busy||disabled}/>:<><FileText size={25} aria-hidden="true"/><div className="profile-file-text"><strong>{busy?'Saving…':drag?'Drop file here':'Resume'}</strong><span>PDF, up to 10 MB</span><span className="file-drop-hint">Drag and drop here, or choose a file.</span></div></>}
       <div className="file-actions">
         <input hidden id={id} type="file" aria-label={label} accept={isLogo?'image/png,image/jpeg':'application/pdf,.pdf'} disabled={disabled||busy} onChange={e=>{void choose(e.target.files?.[0]);e.target.value='';}}/>
         <button type="button" className="profile-outline-button" disabled={busy||disabled} onClick={()=>document.getElementById(id)?.click()}><UploadCloud size={16} aria-hidden="true"/>{label}</button>
         {meta&&isLogo&&<button type="button" className="profile-text-button" disabled={busy||disabled} onClick={async()=>{try{const blob=await file('logo');if(!blob)throw Error('Choose the original image again to adjust it.');setError('');setSource(blob);}catch(e){setError(errorMessage(e));}}}>Adjust</button>}
-        {meta&&!isLogo&&<button type="button" className="profile-text-button" onClick={download}>Download</button>}
         {meta&&<button type="button" className="profile-text-button" disabled={disabled||busy} aria-label={'Remove '+kind} onClick={async()=>{
           setBusy(true);setError('');try{await remove(kind);}catch(e){setError(errorMessage(e));}finally{setBusy(false);}
         }}>Remove</button>}
@@ -539,14 +527,8 @@ function ProfileCompletion({ candidate, hasResume, hasPhoto, onEdit }: {candidat
 }
 
 function ResumeSummary({onEdit}:{onEdit:()=>void}) {
-  const {profile,file,preview}=useProfile();
-  const meta=profile?.resume;
-  const [pdf,setPdf]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
-  const urlRef=useRef(''); const mounted=useRef(true);
-  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;if(urlRef.current)URL.revokeObjectURL(urlRef.current);};},[]);
-  const close=()=>{if(urlRef.current)URL.revokeObjectURL(urlRef.current);urlRef.current='';setPdf('');};
-  const open=async(download:boolean)=>{if(busy||!meta)return;setBusy(true);setError('');try{const blob=await file('resume');if(!blob)throw Error('The résumé file is unavailable. Upload a PDF to view it.');if(!mounted.current)return;const url=URL.createObjectURL(new Blob([blob],{type:'application/pdf'}));if(download){const a=document.createElement('a');a.href=url;a.download=meta.name;a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}else{if(urlRef.current)URL.revokeObjectURL(urlRef.current);urlRef.current=url;setPdf(url);}}catch(e){if(mounted.current)setError(errorMessage(e));}finally{if(mounted.current)setBusy(false);}};
-  return <SummaryCard title="Résumé" icon={<FileText size={19} aria-hidden="true"/>}><div className="profile-document resume-document"><FileText size={22} aria-hidden="true"/>{meta?<button className="resume-file-open" type="button" disabled={busy} onClick={()=>void open(false)} aria-label={'View résumé '+meta.name}><strong>{meta.name}</strong><span>{formatBytes(meta.size)} · {preview?'Sample file':'Uploaded'}</span></button>:<div><strong>No résumé uploaded</strong><p>PDF, up to 10 MB</p></div>}{meta&&<button type="button" className="resume-download" disabled={busy} aria-label="Download résumé" title="Download résumé" onClick={()=>void open(true)}><Download size={20}/></button>}</div><button type="button" className="profile-outline-button profile-manage-file" onClick={onEdit}>{meta?'Manage file':'Upload résumé'}</button>{!meta&&<p className="profile-muted">A résumé is required to complete setup.</p>}{busy&&<p className="profile-muted" role="status">Opening file…</p>}{error&&<p className="profile-error" role="alert">{error}</p>}{pdf&&<ProfileMediaDialog title={meta?.name||'Résumé'} onClose={close}><iframe className="profile-resume-frame" title="Résumé PDF preview" src={pdf}/><button type="button" className="profile-outline-button" onClick={()=>void open(true)}><Download size={16}/>Download PDF</button></ProfileMediaDialog>}</SummaryCard>;
+  const {profile}=useProfile();const meta=profile?.resume;
+  return <SummaryCard title="Résumé" icon={<FileText size={19} aria-hidden="true"/>}><OwnResumeFile/><button type="button" className="profile-outline-button profile-manage-file" onClick={onEdit}>{meta?'Manage file':'Upload résumé'}</button>{!meta&&<p className="profile-muted">A résumé is required to complete setup.</p>}</SummaryCard>;
 }
 
 export function ProfileSummary({ onEdit, activity }: {

@@ -1,14 +1,15 @@
+import {OwnResumeFile} from '../profile/ResumeFileRow';
 import { ReviewProfileIdentity } from "../profile/ReviewProfileIdentity";
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { X, Download, FileText } from 'lucide-react';
+import { X, FileText } from 'lucide-react';
 import { useProfile } from '../../context/ProfileContext';
 import { useAuth } from '../../context/AuthContext';
 import type { InterviewTemplate } from '../../types/domain';
 import type { SettingsSection } from '../profile/AccountProfileEditor';
 import { jobPostingState } from '../../utils/jobPosting';
-import { defaultCover,useProfileImage,ProfileMediaDialog } from '../profile/ProfileCover';
+import { defaultCover,useProfileImage } from '../profile/ProfileCover';
 import { SharedCareerDetails } from '../profile/CareerSections';
-import {formatBytes,type CandidateDetails,type SharedCareerProfile,type SharedEducationRecord} from '../../types/profile';
+import {type CandidateDetails,type SharedCareerProfile,type SharedEducationRecord} from '../../types/profile';
 import {JobCompanyLogo,JobCompanyPanel,useJobCompany} from './JobCompanyDetails';
 import './browse-jobs.css';
 function ownCareer(c?:CandidateDetails):SharedCareerProfile {
@@ -17,7 +18,7 @@ function ownCareer(c?:CandidateDetails):SharedCareerProfile {
  for(const degree of [c.postgraduate,...(c.additionalDegrees??[])])if(degree&&degree.status!=='not_started'&&(degree.name||degree.institution||degree.overall.value!=null))education.push({id:degree.id,title:degree.name||'Degree',institution:degree.institution,status:degree.status,result:degree.overall});
  return {headline:c.headline,about:c.about,location:c.location,experience:c.experience,certifications:c.certifications,customSections:c.customSections,education,links:c.links,customLinks:c.customLinks};
 }
-function ResumePreview(){const {profile,file}=useProfile();const meta=profile?.resume;const [url,setUrl]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);const objectUrl=useRef('');const mounted=useRef(true);useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;if(objectUrl.current)URL.revokeObjectURL(objectUrl.current)}},[]);async function open(download:boolean){if(!meta||busy)return;setBusy(true);setError('');try{const blob=await file('resume');if(!blob)throw Error('Résumé unavailable.');if(!mounted.current)return;const next=URL.createObjectURL(new Blob([blob],{type:'application/pdf'}));if(download){const a=document.createElement('a');a.href=next;a.download=meta.name;a.click();setTimeout(()=>URL.revokeObjectURL(next),1000);}else{if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);objectUrl.current=next;setUrl(next);}}catch(e){if(mounted.current)setError(e instanceof Error?e.message:'Could not open résumé.')}finally{if(mounted.current)setBusy(false)}}return <><div className="flex items-center gap-3"><FileText size={21}/><div className="flex-1 min-w-0">{meta?<><button type="button" className="profile-text-button text-left" disabled={busy} onClick={()=>void open(false)}>{meta.name}</button><p className="application-review-privacy">{formatBytes(meta.size)} · Uploaded</p></>:<p>No résumé uploaded.</p>}</div>{meta&&<button type="button" aria-label="Download résumé" onClick={()=>void open(true)} disabled={busy}><Download size={18}/></button>}</div>{error&&<p role="alert">{error}</p>}{url&&<ProfileMediaDialog title={meta?.name||'Résumé'} onClose={()=>{if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);objectUrl.current='';setUrl('')}}><iframe className="profile-resume-frame" title="Résumé preview" src={url}/></ProfileMediaDialog>}</>}
+
 export function ApplicationReview({job,name,email,busy,error,onBack,onEdit,onSubmit,onClose}:{job:InterviewTemplate;name:string;email:string;busy:boolean;error:string;onBack:()=>void;onEdit:(section:SettingsSection)=>void;onSubmit:()=>void;inline?:boolean;onClose?:()=>void}){
  const {profile,loading,error:profileError,preview}=useProfile();const {token}=useAuth();const c=profile?.candidate;
  const cover=useProfileImage('cover',defaultCover(false));const photo=useProfileImage('photo');const company=useJobCompany(job.id,token||'',preview);
@@ -31,7 +32,7 @@ export function ApplicationReview({job,name,email,busy,error,onBack,onEdit,onSub
  <div className="application-review-content" ref={contentRef}>{companyView?<JobCompanyPanel company={company}/>:loading?<p role="status">Loading profile…</p>:profileError?<p role="alert">{profileError}</p>:<>
  <ReviewProfileIdentity name={name} subtitle={[c?.headline,c?.location].filter(Boolean).join(' · ')||email} cover={cover} avatar={photo?<img src={photo} alt="Profile photo"/>:initials}/>
  <p className="application-review-privacy">Your profile preview. Only information permitted by your sharing settings is available to the employer.</p>
- <SharedCareerDetails ownPreview profile={ownCareer(c)} resume={<section className="candidate-shared-resume"><h4><FileText size={18}/> Résumé</h4><ResumePreview/>{!c?.shareDocuments&&<p className="career-entry-meta">Private · not shared</p>}</section>}/>
+ <SharedCareerDetails ownPreview profile={ownCareer(c)} resume={<section className="candidate-shared-resume"><h4><FileText size={18}/> Résumé</h4><OwnResumeFile/>{!c?.shareDocuments&&<p className="career-entry-meta">Private · not shared</p>}</section>}/>
  </>}{error&&<p role="alert" className="profile-error">{error}</p>}</div>
  <footer className="application-review-footer"><button type="button" className="profile-outline-button" disabled={busy} onClick={()=>onEdit('basic')}>Edit profile</button><button type="button" className="browse-apply-button" disabled={busy||loading||Boolean(profileError)||jobPostingState(job)!=='active'} onClick={()=>setConfirm(true)}>{jobPostingState(job)==='active'?'Submit application':'Applications closed'}</button></footer></div>
  {confirm&&<dialog ref={confirmRef} className="application-submit-confirmation" aria-label="Submit application?" onCancel={e=>{e.preventDefault();e.stopPropagation();if(!busy)setConfirm(false);}} onClick={e=>{if(e.target===e.currentTarget&&!busy)setConfirm(false);}}><div><h3>Submit application?</h3><p>Submit your application for <strong>{job.roleTitle}</strong>? Your shared profile will be available to the hiring team.</p>{error&&<p role="alert" className="profile-error">{error}</p>}<footer><button type="button" className="profile-outline-button" disabled={busy} onClick={()=>setConfirm(false)}>Back to review</button><button type="button" className="browse-apply-button" disabled={busy||jobPostingState(job)!=='active'} onClick={onSubmit}>{busy?'Submitting…':'Confirm submission'}</button></footer></div></dialog>}

@@ -720,7 +720,7 @@ export function CompanyDashboardPage() {
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
         >
           <div
-            className="fixed inset-0 bg-[#281a1c]/40 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/65 backdrop-blur-xs"
             onClick={() => {if(!jobBusy)setShowNewJobForm(false);}}
           />
           <div className="job-form-modal relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-[#e8dcd7] bg-white shadow-2xl">
