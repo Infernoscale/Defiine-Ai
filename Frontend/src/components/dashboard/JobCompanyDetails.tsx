@@ -1,46 +1,50 @@
 import {useEffect,useState} from 'react';
-import {Building2,ChevronDown,ChevronUp} from 'lucide-react';
+import {Building2,ChevronRight} from 'lucide-react';
 import {fetchJobCompany,fetchJobCompanyLogo,type JobCompanyProfile} from '../../api/client';
 import type {InterviewTemplate} from '../../types/domain';
 import {ProfileLinksList} from '../profile/ProfileLinks';
+import {defaultCover} from '../profile/ProfileCover';
 
-export function JobCompanyDetails({job,token,preview}:{job:InterviewTemplate;token:string;preview:boolean}){
- const [data,setData]=useState<JobCompanyProfile|null>(null);
- const [logo,setLogo]=useState('');
- const [expanded,setExpanded]=useState(false);
- const [error,setError]=useState('');
- const [loading,setLoading]=useState(false);
+type CompanyData={data:JobCompanyProfile|null;logo:string;loading:boolean;error:string;retry:()=>void};
+export function useJobCompany(jobId:string,token:string,preview:boolean):CompanyData {
+ const [state,setState]=useState<{key:string;data:JobCompanyProfile|null;logo:string;loading:boolean;error:string}>({key:'',data:null,logo:'',loading:true,error:''});
  const [retry,setRetry]=useState(0);
+ const key=token+':'+jobId+':'+preview;
  useEffect(()=>{
-  setData(null);setLogo('');setError('');setExpanded(false);
-  if(!token||preview){setLoading(false);return;}
   const controller=new AbortController();let objectURL='';
-  setLoading(true);
-  fetchJobCompany(token,job.id,controller.signal).then(async profile=>{
+  setState({key,data:null,logo:'',loading:!!token&&!preview,error:''});
+  if(token&&!preview)fetchJobCompany(token,jobId,controller.signal).then(async data=>{
    if(controller.signal.aborted)return;
-   setData(profile);setLoading(false);
-   if(profile.hasLogo){
-    try{
-     const blob=await fetchJobCompanyLogo(token,job.id,controller.signal);
-     if(!controller.signal.aborted){objectURL=URL.createObjectURL(blob);setLogo(objectURL);}
-    }catch{/* Use organization initials when a logo cannot be loaded. */}
-   }
-  }).catch(err=>{if(!controller.signal.aborted){setLoading(false);setError(err instanceof Error?err.message:'Company profile unavailable.');}});
+   setState({key,data,logo:'',loading:false,error:''});
+   if(data.hasLogo)try{
+    const blob=await fetchJobCompanyLogo(token,jobId,controller.signal);
+    if(!controller.signal.aborted){objectURL=URL.createObjectURL(blob);setState(prev=>prev.key===key?{...prev,logo:objectURL}:prev);}
+   }catch{/* The real organization name remains visible if its image is unavailable. */}
+  }).catch(err=>{if(!controller.signal.aborted)setState({key,data:null,logo:'',loading:false,error:err instanceof Error?err.message:'Company profile unavailable.'});});
   return()=>{controller.abort();if(objectURL)URL.revokeObjectURL(objectURL);};
- },[token,job.id,preview,retry]);
- const company=data?.company;
- return <div className="job-company-profile">
-   <button type="button" className="job-company-toggle" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>
-    <span className="job-company-logo">{logo?<img src={logo} alt=""/>:<Building2 size={23}/>}</span>
-    <span><strong>{data?.name||'Hiring organization'}</strong><small>{loading?'Loading company…':'View company profile'}</small></span>
-    {expanded?<ChevronUp size={18}/>:<ChevronDown size={18}/>}
-   </button>
-   {expanded&&<div className="job-company-content">
-    {preview?<p>Company information is available for real employer postings.</p>:loading?<p role="status">Loading organization details…</p>:error?<><p role="alert">{error}</p><button type="button" className="profile-outline-button" onClick={()=>setRetry(v=>v+1)}>Try again</button></>:company?<><h3>{data?.name||'Company profile'}</h3>
-      <p>{company.description||'No organization description provided.'}</p>
-      <dl className="browse-detail-facts">{[['Industry',company.industry],['Team size',company.size],['Location',company.location],['Address',company.address]].filter(([,value])=>value).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      <h3>Links &amp; socials</h3><ProfileLinksList company links={{...company.links,website:company.website}} customLinks={company.customLinks}/>
-    </>:<p>Company details have not been added.</p>}
-   </div>}
+ },[jobId,token,preview,key,retry]);
+ const retryLoad=()=>setRetry(v=>v+1);
+ return state.key===key?{...state,retry:retryLoad}:{data:null,logo:'',loading:!!token&&!preview,error:'',retry:retryLoad};
+}
+export function JobCompanyLogo({logo,name}:{logo:string;name?:string}) {
+ const initials=name?.trim().split(/\s+/).slice(0,2).map(s=>s[0]?.toUpperCase()).join('');
+ return <span className="job-company-logo">{logo?<img src={logo} alt=""/>:initials||<Building2 size={22} aria-hidden="true"/>}</span>;
+}
+export function JobCompanyPanel({company}:{company:CompanyData}) {
+ const [tab,setTab]=useState<'overview'|'organization'|'links'>('overview');
+ const details=company.data?.company;
+ return <div className="job-company-content">
+  {company.loading?<p role="status">Loading company profile…</p>:company.error?<><p role="alert">{company.error}</p><button type="button" className="profile-outline-button" onClick={company.retry}>Try again</button></>:!details?<p>Company profile is not available for this posting.</p>:<>
+   <div className="job-company-identity"><img className="job-company-cover" src={defaultCover(true)} alt=""/><div className="job-company-identity-row"><JobCompanyLogo logo={company.logo} name={company.data?.name}/><div><h2>{company.data?.name||'Hiring organization'}</h2><p>{[details.industry,details.location].filter(Boolean).join(' · ')}</p></div></div></div>
+   <nav className="browse-collection-tabs" aria-label="Company profile sections">{([['overview','Overview'],['organization','Organization'],['links','Links & socials']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</nav>
+   {tab==='overview'&&<section><h3>About the organization</h3><p>{details.description||'No organization description provided.'}</p></section>}
+   {tab!=='links'&&<section><h3>Organization details</h3><dl className="job-company-facts">{[['Industry',details.industry],['Team size',details.size],['Location',details.location],['Address',details.address]].filter(([,value])=>value).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>}
+   {tab==='links'&&<section><h3>Links &amp; socials</h3><ProfileLinksList company links={{...details.links,website:details.website}} customLinks={details.customLinks}/></section>}
+  </>}
  </div>;
+}
+// Retain the original public component contract for existing callers.
+export function JobCompanyDetails({job,token,preview}:{job:InterviewTemplate;token:string;preview:boolean}){
+ const company=useJobCompany(job.id,token,preview);const [expanded,setExpanded]=useState(false);
+ return <div className="job-company-profile"><button type="button" className="job-company-toggle" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}><JobCompanyLogo logo={company.logo} name={company.data?.name}/><span><strong>{company.data?.name||'Hiring organization'}</strong><small>View company profile</small></span><ChevronRight size={18}/></button>{expanded&&<JobCompanyPanel company={company}/>}</div>;
 }

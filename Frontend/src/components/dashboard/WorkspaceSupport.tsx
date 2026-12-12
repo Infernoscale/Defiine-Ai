@@ -2,6 +2,7 @@ import { SelectDropdown } from '../ui/SelectDropdown';
 import { useState, type FormEvent } from 'react';
 import { CheckCircle2, LifeBuoy } from 'lucide-react';
 import { ApiError, submitContactMessage } from '../../api/client';
+import contactSupport from '../../assets/editorial/contact-support.webp';
 
 export function WorkspaceSupport({name,email,preview}:{name:string;email:string;preview:boolean}) {
   const [topic,setTopic]=useState('Account and access');
@@ -23,7 +24,7 @@ export function WorkspaceSupport({name,email,preview}:{name:string;email:string;
   return <section className="workspace-support" aria-labelledby="workspace-support-heading">
     <header><p className="workspace-support-kicker">Help &amp; support</p><h1 id="workspace-support-heading">How can we help?</h1><p>Get help with your account, applications or hiring workspace.</p></header>
     <article className="workspace-support-card">
-      <div className="workspace-support-intro"><LifeBuoy size={24} strokeWidth={1.7} aria-hidden="true"/><h2>Contact support</h2><p>Share the details of your issue. Your account information is included so our team can assist you.</p><p className="workspace-support-note">Never include passwords or verification codes.</p></div>
+      <div className="workspace-support-intro"><h2><LifeBuoy size={19} aria-hidden="true"/>Contact support</h2><p>Share the details of your issue. Your account information is included so our team can assist you.</p><img src={contactSupport} alt=""/><p className="workspace-support-note">Never include passwords or verification codes.</p></div>
       {sent?<div className="workspace-support-confirm" role="status"><CheckCircle2 size={26}/><h3>{preview?'Preview request complete':'Support request received'}</h3><p>{preview?'No real message was sent.':'Your request has been saved for the support team.'}</p><button type="button" className="profile-outline-button" onClick={()=>setSent(false)}>Send another request</button></div>:
       <form onSubmit={submit} className="workspace-support-fields">
         <label>Account email<input value={email} readOnly type="email"/></label>

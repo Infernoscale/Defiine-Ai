@@ -39,6 +39,7 @@ import {
 
 interface CandidateScorecardDrawerProps {
   candidate: CandidateRecord | null;
+  presentation?: 'drawer'|'inline'|'full';
   voiceSettings: VoiceSettings;
   onClose: () => void;
   onUpdateStatus: (candidateId: string, status: CandidateStatus) => Promise<ApplicationEmailDelivery>;
@@ -86,6 +87,7 @@ export function CandidateScorecardDrawer({
   applications,
   onSelectApplication,
   returnFocusRef,
+  presentation='drawer',
 }: CandidateScorecardDrawerProps) {
   const { token } = useAuth();
   const candidateId = candidate?.id;
@@ -174,7 +176,7 @@ export function CandidateScorecardDrawer({
         if (event.key === 'Escape') {
           event.preventDefault();
           onClose();
-        } else if (event.key === 'Tab') {
+        } else if (event.key === 'Tab' && presentation==='drawer') {
           const panel = closeBtnRef.current?.closest('[role="dialog"]');
           const controls = panel?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],textarea,input,select');
           if (!controls?.length) return;
@@ -201,7 +203,7 @@ export function CandidateScorecardDrawer({
         setTimeout(() => target.focus(), 10);
       }
     }
-  }, [candidate, onClose, returnFocusRef]);
+  }, [candidate, onClose, returnFocusRef, presentation]);
 
   const handleStopTurnAudio = () => {
     playbackRunIdRef.current += 1;
@@ -300,28 +302,16 @@ export function CandidateScorecardDrawer({
   return (
     <AnimatePresence>
       {candidate && (
-        <div className="candidate-detail fixed inset-0 z-50 flex justify-end">
-          {/* Backdrop */}
+        <div className={presentation==='drawer'?'candidate-detail fixed inset-0 z-50 flex justify-end':'candidate-detail candidate-review-in-page'} data-presentation={presentation}>
+          {presentation==='drawer'&&<motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}
+            onClick={handleCloseDrawer} aria-hidden="true" className="fixed inset-0 bg-[#281a1c]/45 backdrop-blur-xs" />}
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={handleCloseDrawer}
-            aria-hidden="true"
-            className="fixed inset-0 bg-[#281a1c]/45 backdrop-blur-xs"
-          />
-
-          {/* Slide-over Panel */}
-          <motion.div
-            role="dialog"
-            aria-modal="true"
+            role={presentation==='drawer'?'dialog':'region'} aria-modal={presentation==='drawer'?true:undefined}
             aria-labelledby="scorecard-drawer-title"
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
+            initial={presentation==='drawer'?{x:'100%'}:{opacity:0}} animate={{x:0,opacity:1}} exit={presentation==='drawer'?{x:'100%'}:{opacity:0}}
             transition={{ duration: 0.2, ease: 'easeOut' }}
-            className="relative z-10 flex h-full w-full max-w-2xl flex-col bg-[#f8f2f0] shadow-2xl border-l border-[#c5a09b]/45"
+            className={presentation==='drawer'?'relative z-10 flex h-full w-full max-w-2xl flex-col bg-[#f8f2f0] shadow-2xl border-l border-[#c5a09b]/45':'candidate-review-in-page-panel flex flex-col w-full min-w-0'}
           >
             {/* Sticky Drawer Header */}
             <div className="relative overflow-hidden border-b border-[#c5a09b]/35 bg-white px-5 py-5 sm:px-6">

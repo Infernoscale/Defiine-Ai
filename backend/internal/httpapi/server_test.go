@@ -275,7 +275,9 @@ func TestGoogleOAuthStartAndCallback(t *testing.T) {
 	if wrongStart.Code != http.StatusOK {
 		t.Fatalf("opposite-role OAuth start status = %d", wrongStart.Code)
 	}
-	var wrongBody struct { AuthURL string `json:"authUrl"` }
+	var wrongBody struct {
+		AuthURL string `json:"authUrl"`
+	}
 	if err := json.Unmarshal(wrongStart.Body.Bytes(), &wrongBody); err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +289,11 @@ func TestGoogleOAuthStartAndCallback(t *testing.T) {
 	if wrongCallback.Code != http.StatusConflict {
 		t.Fatalf("expected role conflict, got %d: %s", wrongCallback.Code, wrongCallback.Body.String())
 	}
-	var originalUser struct { User struct { Role string `json:"role"` } `json:"user"` }
+	var originalUser struct {
+		User struct {
+			Role string `json:"role"`
+		} `json:"user"`
+	}
 	originalMe := doJSON(t, h, http.MethodGet, "/api/auth/me", cbBody.Token, nil)
 	if originalMe.Code != http.StatusOK || json.Unmarshal(originalMe.Body.Bytes(), &originalUser) != nil || originalUser.User.Role != cbBody.User.Role {
 		t.Fatalf("existing role changed or session invalidated: %s", originalMe.Body.String())
@@ -480,7 +486,9 @@ func TestGitHubOAuthStartAndCallback(t *testing.T) {
 	if wrongStart.Code != http.StatusOK {
 		t.Fatalf("opposite-role OAuth start status = %d", wrongStart.Code)
 	}
-	var wrongBody struct { AuthURL string `json:"authUrl"` }
+	var wrongBody struct {
+		AuthURL string `json:"authUrl"`
+	}
 	if err := json.Unmarshal(wrongStart.Body.Bytes(), &wrongBody); err != nil {
 		t.Fatal(err)
 	}
@@ -492,7 +500,11 @@ func TestGitHubOAuthStartAndCallback(t *testing.T) {
 	if wrongCallback.Code != http.StatusConflict {
 		t.Fatalf("expected role conflict, got %d: %s", wrongCallback.Code, wrongCallback.Body.String())
 	}
-	var originalUser struct { User struct { Role string `json:"role"` } `json:"user"` }
+	var originalUser struct {
+		User struct {
+			Role string `json:"role"`
+		} `json:"user"`
+	}
 	originalMe := doJSON(t, h, http.MethodGet, "/api/auth/me", cbBody.Token, nil)
 	if originalMe.Code != http.StatusOK || json.Unmarshal(originalMe.Body.Bytes(), &originalUser) != nil || originalUser.User.Role != cbBody.User.Role {
 		t.Fatalf("existing role changed or session invalidated: %s", originalMe.Body.String())
@@ -505,34 +517,97 @@ func TestGitHubOAuthStartAndCallback(t *testing.T) {
 }
 
 func TestCancelPendingRegistrationEndpoint(t *testing.T) {
-	st,err:=store.New(filepath.Join(t.TempDir(),"cancel.json"),"cancel-test-secret")
-	if err!=nil {t.Fatal(err)}
-	h:=NewServer(st,Config{StrictAuth:true,RequireVerification:true,VerificationMailer:&mockVerificationMailer{}}).Handler()
-	token,u,err:=st.RegisterUser("Pending","cancel-api@example.test","ExamplePassword!","candidate","",true)
-	if err!=nil {t.Fatal(err)}
-	if r:=doJSON(t,h,http.MethodPost,"/api/auth/verification/cancel","",nil);r.Code!=http.StatusUnauthorized {t.Fatalf("anonymous cancel status %d",r.Code)}
-	if r:=doJSON(t,h,http.MethodPost,"/api/auth/verification/cancel",token,nil);r.Code!=http.StatusOK {t.Fatalf("cancel status %d: %s",r.Code,r.Body.String())}
-	if r:=doJSON(t,h,http.MethodGet,"/api/auth/me",token,nil);r.Code!=http.StatusUnauthorized {t.Fatalf("cancelled session status %d",r.Code)}
-	verifiedToken,_,err:=st.RegisterUser("Verified",u.Email,"ExamplePassword!","candidate","",false)
-	if err!=nil {t.Fatal(err)}
-	if r:=doJSON(t,h,http.MethodPost,"/api/auth/verification/cancel",verifiedToken,nil);r.Code!=http.StatusConflict {t.Fatalf("verified cancel status %d",r.Code)}
-	if r:=doJSON(t,h,http.MethodGet,"/api/auth/me",verifiedToken,nil);r.Code!=http.StatusOK {t.Fatalf("verified session status %d",r.Code)}
+	st, err := store.New(filepath.Join(t.TempDir(), "cancel.json"), "cancel-test-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewServer(st, Config{StrictAuth: true, RequireVerification: true, VerificationMailer: &mockVerificationMailer{}}).Handler()
+	token, u, err := st.RegisterUser("Pending", "cancel-api@example.test", "ExamplePassword!", "candidate", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := doJSON(t, h, http.MethodPost, "/api/auth/verification/cancel", "", nil); r.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous cancel status %d", r.Code)
+	}
+	if r := doJSON(t, h, http.MethodPost, "/api/auth/verification/cancel", token, nil); r.Code != http.StatusOK {
+		t.Fatalf("cancel status %d: %s", r.Code, r.Body.String())
+	}
+	if r := doJSON(t, h, http.MethodGet, "/api/auth/me", token, nil); r.Code != http.StatusUnauthorized {
+		t.Fatalf("cancelled session status %d", r.Code)
+	}
+	verifiedToken, _, err := st.RegisterUser("Verified", u.Email, "ExamplePassword!", "candidate", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := doJSON(t, h, http.MethodPost, "/api/auth/verification/cancel", verifiedToken, nil); r.Code != http.StatusConflict {
+		t.Fatalf("verified cancel status %d", r.Code)
+	}
+	if r := doJSON(t, h, http.MethodGet, "/api/auth/me", verifiedToken, nil); r.Code != http.StatusOK {
+		t.Fatalf("verified session status %d", r.Code)
+	}
 }
 
 func TestCreateGooglePasswordEndpoint(t *testing.T) {
-	st,err:=store.New(filepath.Join(t.TempDir(),"linked.json"),"link-test-secret")
-	if err!=nil {t.Fatal(err)}
-	token,u,err:=st.UpsertOAuthUser("Google Candidate","linked@example.test","candidate")
-	if err!=nil || u.HasPassword {t.Fatalf("initial OAuth account: %v",err)}
-	h:=NewServer(st,Config{StrictAuth:true}).Handler()
-	password:=map[string]string{"password":"ExampleLinkedPassword!"}
-	if r:=doJSON(t,h,http.MethodPost,"/api/auth/password/create","",password);r.Code!=401 {t.Fatalf("anonymous status %d",r.Code)}
-	if r:=doJSON(t,h,http.MethodPost,"/api/auth/password/create",token,password);r.Code!=200 {t.Fatalf("create status %d: %s",r.Code,r.Body.String())}
-	if r:=doJSON(t,h,http.MethodPost,"/api/auth/password/create",token,password);r.Code!=409 {t.Fatalf("repeat status %d",r.Code)}
-	_,signed,err:=st.LoginUser(u.Email,password["password"])
-	if err!=nil || signed.ID!=u.ID || !signed.HasPassword {t.Fatalf("password login failed: %v",err)}
-	_,google,err:=st.UpsertOAuthUser(u.Name,u.Email,u.Role)
-	if err!=nil || google.ID!=u.ID || !google.HasPassword {t.Fatalf("OAuth link lost: %v",err)}
-	reset,err:=st.IssuePasswordReset(u.Email)
-	if err!=nil || reset=="" {t.Fatalf("linked password reset unavailable: %v",err)}
+	st, err := store.New(filepath.Join(t.TempDir(), "linked.json"), "link-test-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, u, err := st.UpsertOAuthUser("Google Candidate", "linked@example.test", "candidate")
+	if err != nil || u.HasPassword {
+		t.Fatalf("initial OAuth account: %v", err)
+	}
+	h := NewServer(st, Config{StrictAuth: true}).Handler()
+	password := map[string]string{"password": "ExampleLinkedPassword!"}
+	if r := doJSON(t, h, http.MethodPost, "/api/auth/password/create", "", password); r.Code != 401 {
+		t.Fatalf("anonymous status %d", r.Code)
+	}
+	if r := doJSON(t, h, http.MethodPost, "/api/auth/password/create", token, password); r.Code != 200 {
+		t.Fatalf("create status %d: %s", r.Code, r.Body.String())
+	}
+	if r := doJSON(t, h, http.MethodPost, "/api/auth/password/create", token, password); r.Code != 409 {
+		t.Fatalf("repeat status %d", r.Code)
+	}
+	_, signed, err := st.LoginUser(u.Email, password["password"])
+	if err != nil || signed.ID != u.ID || !signed.HasPassword {
+		t.Fatalf("password login failed: %v", err)
+	}
+	_, google, err := st.UpsertOAuthUser(u.Name, u.Email, u.Role)
+	if err != nil || google.ID != u.ID || !google.HasPassword {
+		t.Fatalf("OAuth link lost: %v", err)
+	}
+	reset, err := st.IssuePasswordReset(u.Email)
+	if err != nil || reset == "" {
+		t.Fatalf("linked password reset unavailable: %v", err)
+	}
+}
+
+func TestCORSAllowsCommaSeparatedLoopbackOrigins(t *testing.T) {
+	st, err := store.New(filepath.Join(t.TempDir(), "cors.json"), "cors-test-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewServer(st, Config{
+		StrictAuth: true,
+		CORSOrigin: "http://127.0.0.1:5173, http://localhost:5173",
+	}).Handler()
+
+	for _, tc := range []struct {
+		reqOrigin string
+		wantAllow string
+	}{
+		{"http://127.0.0.1:5173", "http://127.0.0.1:5173"},
+		{"http://localhost:5173", "http://localhost:5173"},
+		{"https://evil.example", "http://127.0.0.1:5173"},
+		{"", "http://127.0.0.1:5173"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+		if tc.reqOrigin != "" {
+			req.Header.Set("Origin", tc.reqOrigin)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != tc.wantAllow {
+			t.Fatalf("Origin=%q: got Access-Control-Allow-Origin=%q, want %q", tc.reqOrigin, got, tc.wantAllow)
+		}
+	}
 }

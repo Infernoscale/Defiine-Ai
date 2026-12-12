@@ -1,67 +1,35 @@
 import { useEffect,useRef,useState } from 'react';
 import {fetchNotificationRead,markNotificationRead} from '../../api/client';
-import { Bell, CalendarClock, CheckCheck, FileText, Video } from 'lucide-react';
+import { Bell, CalendarClock, CheckCheck, ChevronRight, FileText, Video, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import type { CandidateRecord } from '../../types/domain';
+import type { CandidateRecord, ApplicationEvent } from '../../types/domain';
 import './workspace-notifications.css';
 import {applicationEvents,applicationEventLabel,eventDate} from '../../utils/applicationEvents';
+import {JobCompanyLogo,useJobCompany} from './JobCompanyDetails';
+import {RecordAvatar} from '../recruiter/RecordAvatar';
+import {ApplicationJourney} from './ApplicationJourney';
 
 type Props = { records: readonly CandidateRecord[]; recruiter: boolean; embedded?: boolean; onOpen: (record: CandidateRecord) => void };
-
-
+type Entry={record:CandidateRecord;event:ApplicationEvent;id:string;date:string};
+function CompanyIdentity({record,token,preview}:{record:CandidateRecord;token:string;preview:boolean}){const company=useJobCompany(record.roleId,token,preview);return <JobCompanyLogo logo={company.logo} name={company.data?.name}/>;}
+function UpdatePanel({entry,token,preview,onClose,onOpen}:{entry:Entry;token:string;preview:boolean;onClose:()=>void;onOpen:()=>void}){
+ const {record,event}=entry;const company=useJobCompany(record.roleId,token,preview);
+ return <section className="notification-detail" aria-label="Application update"><header><strong>Application update</strong><button type="button" aria-label="Close application update" onClick={onClose}><X size={19}/></button></header><div className="notification-detail-body"><div className="notification-detail-identity"><JobCompanyLogo logo={company.logo} name={company.data?.name}/><div><h2>{record.roleTitle}</h2><p>{company.data?.name||'Hiring organization'}</p></div></div><div className="notification-status"><strong>{applicationEventLabel(event)}</strong><p>Current application status: {record.status}</p>{event.startsAt&&<p>Interview: {eventDate(event.startsAt)}</p>}{event.at&&<time dateTime={event.at}>Updated {eventDate(event.at)}</time>}</div><ApplicationJourney record={record}/><button type="button" className="profile-outline-button" onClick={onOpen}>View application <ChevronRight size={17}/></button></div></section>;
+}
 export function WorkspaceNotifications({ records, recruiter, onOpen, embedded = false }: Props) {
-  const {user,token}=useAuth();
-  const key='defineai_notification_read:'+user?.id;
-  const preview=import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token?.startsWith('preview-');
-  const account=useRef(token);account.current=token;
-  const [read,setRead]=useState<string[]>([]);
-  const [loaded,setLoaded]=useState(false);
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState('');
-  const [retry,setRetry]=useState(0);
-  useEffect(()=>{
-   setRead([]);setLoaded(false);setBusy(false);setError('');
-   if(!token)return;
-   if(preview){
-    try{const stored:unknown=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(stored))setRead(stored.filter((id):id is string=>typeof id==='string'));}catch{}
-    setLoaded(true);return;
-   }
-   const controller=new AbortController();
-   fetchNotificationRead(token,controller.signal).then(data=>{if(!controller.signal.aborted){setRead(data.read);setLoaded(true);}}).catch(()=>{if(!controller.signal.aborted)setError('Unable to load read status.');});
-   return()=>controller.abort();
-  },[token,key,preview,retry]);
-  const mark=async(ids:string[])=>{
-   if(!loaded||busy||!token||!ids.length)return;
-   const current=token;setBusy(true);setError('');
-   try{
-    if(preview){const next=[...new Set([...ids,...read])].slice(0,1000);localStorage.setItem(key,JSON.stringify(next));setRead(next);}
-    else{const data=await markNotificationRead(token,ids.slice(0,1000));if(account.current===current)setRead(data.read);}
-   }catch{if(account.current===current)setError('Unable to save read status. Try again.');}
-   finally{if(account.current===current)setBusy(false);}
-  };
-  const entries = records.flatMap(record=>applicationEvents(record).map((event,index)=>({record,event,id:[record.id,event.kind,event.at,event.status,event.startsAt,index].join(':'),date:event.at||event.startsAt||record.appliedAt}))).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
-  const unread = entries.filter(item => !read.includes(item.id));
-  const Heading = embedded ? 'h2' : 'h1';
-  return <section className="notification-inbox">
-    <header className="notification-header"><div><Heading>Notifications</Heading><p>Application and interview updates.</p></div>
-      <button type="button" className="profile-outline-button" disabled={!loaded||busy||!unread.length} onClick={() => void mark(unread.map(item => item.id))}><CheckCheck size={18} aria-hidden="true"/> Mark all as read</button>
-    </header>
-    {error&&<p role="alert" className="profile-error">{error} {!loaded&&<button type="button" className="profile-text-button" onClick={()=>setRetry(v=>v+1)}>Retry</button>}</p>}
-    {!loaded&&!error&&<p role="status">Loading read status…</p>}
-    <div className="notification-list">
-      {entries.length ? <ul aria-label="Notifications">{entries.map(({ record, id, event }) => {
-        const isUnread = !read.includes(id);
-        const Icon = event.kind==='completed'?Video:event.kind==='scheduled'||event.kind==='rescheduled'?CalendarClock:FileText;
-        const title = `${recruiter ? record.name + ' · ' + record.roleTitle : record.roleTitle} · ${applicationEventLabel(event)}`;
-        return <li key={id} className="notification-row" data-unread={isUnread}>
-          <button type="button" className="notification-entry" onClick={() => { void mark([id]); onOpen(record); }}>
-            <Icon size={20} strokeWidth={1.7} className="notification-icon" aria-hidden="true"/>
-            <span className="notification-copy"><strong>{title}</strong><span>{event.startsAt?'Interview: '+eventDate(event.startsAt):eventDate(event.at)||'Application status'}</span></span>
-          </button>
-          <button type="button" className="notification-read-action" data-read={!isUnread} disabled={!loaded||busy||!isUnread} aria-label={isUnread ? 'Mark as read: ' + title : 'Read: ' + title} title={isUnread ? 'Mark as read' : 'Read'} onClick={() => void mark([id])}><CheckCheck size={18} strokeWidth={1.8} aria-hidden="true"/></button>
-          <span className="notification-indicator" aria-label={isUnread ? 'Unread' : 'Read'} role="img">{isUnread && <i/>}</span>
-        </li>;
-      })}</ul> : <div className="notification-empty"><Bell size={23} aria-hidden="true"/><h3>No notifications yet</h3><p>New application and interview updates will appear here.</p></div>}
-    </div>
-  </section>;
+ const {user,token}=useAuth();const key='defineai_notification_read:'+user?.id;
+ const preview=import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token?.startsWith('preview-')===true;
+ const account=useRef(token);account.current=token;
+ const [read,setRead]=useState<string[]>([]);const [loaded,setLoaded]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [retry,setRetry]=useState(0);const [selected,setSelected]=useState('');
+ useEffect(()=>{setRead([]);setLoaded(false);setBusy(false);setError('');setSelected('');if(!token)return;if(preview){try{const stored:unknown=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(stored))setRead(stored.filter((id):id is string=>typeof id==='string'));}catch{}setLoaded(true);return;}const controller=new AbortController();fetchNotificationRead(token,controller.signal).then(data=>{if(!controller.signal.aborted){setRead(data.read);setLoaded(true);}}).catch(()=>{if(!controller.signal.aborted)setError('Unable to load read status.');});return()=>controller.abort();},[token,key,preview,retry]);
+ const mark=async(ids:string[])=>{if(!loaded||busy||!token||!ids.length)return;const current=token;setBusy(true);setError('');try{if(preview){const next=[...new Set([...ids,...read])].slice(0,1000);localStorage.setItem(key,JSON.stringify(next));setRead(next);}else{const data=await markNotificationRead(token,ids.slice(0,1000));if(account.current===current)setRead(data.read);}}catch{if(account.current===current)setError('Unable to save read status. Try again.');}finally{if(account.current===current)setBusy(false);}};
+ const entries:Entry[]=records.flatMap(record=>applicationEvents(record).map((event,index)=>({record,event,id:[record.id,event.kind,event.at,event.status,event.startsAt,index].join(':'),date:event.at||event.startsAt||record.appliedAt}))).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
+ const unread=entries.filter(item=>!read.includes(item.id));const detail=!recruiter?entries.find(e=>e.id===selected):undefined;const Heading=embedded?'h2':'h1';
+ return <section className="notification-inbox"><header className="notification-header"><div><Heading>Notifications</Heading><p>Application and interview updates.</p></div><button type="button" className="profile-outline-button" disabled={!loaded||busy||!unread.length} onClick={()=>void mark(unread.map(item=>item.id))}><CheckCheck size={18}/> Mark all as read</button></header>
+ {error&&<p role="alert" className="profile-error">{error} {!loaded&&<button type="button" className="profile-text-button" onClick={()=>setRetry(v=>v+1)}>Retry</button>}</p>}{!loaded&&!error&&<p role="status">Loading read status…</p>}
+ <div className="notification-layout" data-detail={!!detail}><div className="notification-list">{entries.length?<ul aria-label="Notifications">{entries.map(({record,id,event})=>{const isUnread=!read.includes(id);const Icon=event.kind==='completed'?Video:event.kind==='scheduled'||event.kind==='rescheduled'?CalendarClock:FileText;const title=`${recruiter?record.name+' · '+record.roleTitle:record.roleTitle} · ${applicationEventLabel(event)}`;const open=()=>{void mark([id]);if(recruiter||embedded)onOpen(record);else setSelected(id);};return <li key={id} className="notification-row" data-unread={isUnread} data-selected={selected===id}>
+ <div className="notification-entry">{recruiter?<RecordAvatar name={record.name} applicationId={record.id}/>:<CompanyIdentity record={record} token={token||''} preview={preview}/>}<span className="notification-copy"><strong>{title}</strong><span><Icon size={14} aria-hidden="true"/> {event.startsAt?'Interview: '+eventDate(event.startsAt):'Application update'}</span>{event.at&&<time dateTime={event.at}>{eventDate(event.at)}</time>}</span></div>
+ <div className="notification-actions"><button type="button" className="profile-outline-button notification-view" onClick={open}>View update <ChevronRight size={17}/></button><button type="button" className="notification-read-action" data-read={!isUnread} disabled={!loaded||busy||!isUnread} aria-label={isUnread?'Mark as read: '+title:'Read: '+title} title={isUnread?'Mark as read':'Read'} onClick={()=>void mark([id])}><CheckCheck size={18}/></button><span className="notification-indicator" aria-label={isUnread?'Unread':'Read'} role="img">{isUnread&&<i/>}</span></div>
+ </li>})}</ul>:<div className="notification-empty"><Bell size={23}/><h3>No notifications yet</h3><p>New application and interview updates will appear here.</p></div>}</div>
+ {detail&&<UpdatePanel key={detail.id} entry={detail} token={token||''} preview={preview} onClose={()=>setSelected('')} onOpen={()=>onOpen(detail.record)}/>}</div></section>;
 }

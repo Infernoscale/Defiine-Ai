@@ -126,6 +126,7 @@ export function CompanyDashboardPage() {
   const [settingsSection, setSettingsSection] = useState<SettingsSection|undefined>(()=>new URLSearchParams(window.location.search).get('section')==='security'?'security':undefined);
   const [profileId,setProfileId]=useState<string|null>(null);
   const [directoryRole,setDirectoryRole]=useState('all');
+  const [roleApplicants,setRoleApplicants]=useState(false);
 
   const profileTrigger=React.useRef<HTMLElement|null>(null);
   const closeProfile=React.useCallback(()=>setProfileId(null),[]);
@@ -180,6 +181,13 @@ export function CompanyDashboardPage() {
   const [jobListView,setJobListView]=useState<'active'|'scheduled'|'history'|'hidden'|'draft'>('active');
   const [jobBusy,setJobBusy]=useState(false);
   const [jobError,setJobError]=useState('');
+  const [deadlineJob,setDeadlineJob]=useState<InterviewTemplate|null>(null);
+  const [newDeadline,setNewDeadline]=useState('');
+  const [deadlineError,setDeadlineError]=useState('');
+  const nowDate=new Date();
+  const todayDate=nowDate.getFullYear()+'-'+String(nowDate.getMonth()+1).padStart(2,'0')+'-'+String(nowDate.getDate()).padStart(2,'0');
+  const deadlineMin=deadlineJob?.postingStartDate&&deadlineJob.postingStartDate>todayDate?deadlineJob.postingStartDate:todayDate;
+  const saveDeadline=async()=>{if(!deadlineJob||jobBusy)return;if(!newDeadline||newDeadline<deadlineMin){setDeadlineError('Choose a date on or after '+deadlineMin+'.');return;}setJobBusy(true);setDeadlineError('');try{await savePosting({...deadlineJob,applicationDeadline:newDeadline});setDeadlineJob(null);setJobSavedBanner('Application deadline updated. Existing applications retained.');}catch(err){setDeadlineError(err instanceof Error?err.message:'Unable to update application deadline.');}finally{setJobBusy(false);}};
   const [customQuestionInput, setCustomQuestionInput] = useState('');
   const [customQuestions, setCustomQuestions] = useState<string[]>([]);
   const [jobModalStep, setJobModalStep] = useState<1 | 2 | 3>(1);
@@ -410,6 +418,8 @@ export function CompanyDashboardPage() {
                 aria-current={active ? "page" : undefined}
                 aria-label={item.label} title={item.label}
                 onClick={() => {
+                  setProfileId(null);
+                  if(item.id==='candidates'){setRoleApplicants(false);setDirectoryRole('all');}
                   setActiveTab(item.id);
                   setMobileMenuOpen(false);
                 }}
@@ -609,7 +619,7 @@ export function CompanyDashboardPage() {
                       <div>
                         <p className="text-[#705b5d]">Applicants</p>
                         <p className="font-display text-base font-bold text-[#281a1c]">
-                          <button className="workspace-number-link" type="button" onClick={()=>{setDirectoryRole(req.templateId);setActiveTab('candidates')}} aria-label={'View applicants for '+req.roleTitle}>{req.totalCandidates}</button>
+                          <button className="workspace-number-link" type="button" onClick={()=>{setRoleApplicants(true);setProfileId(null);setDirectoryRole(req.templateId);setActiveTab('candidates')}} aria-label={'View applicants for '+req.roleTitle}>{req.totalCandidates}</button>
                         </p>
                       </div>
                       <div>
@@ -628,6 +638,7 @@ export function CompanyDashboardPage() {
                     {(()=>{const job=templates.find(t=>t.id===req.templateId)!;const state=jobPostingState(job);return <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                       <span className="text-xs mr-auto">{job.postingStartDate?'From '+job.postingStartDate+' · ':''}{job.applicationDeadline?'Closes '+job.applicationDeadline:'No closing date'}</span>
                       <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(job)}>Edit</button>
+                      {(state==='active'||state==='scheduled')&&<button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>{setDeadlineJob(job);setNewDeadline(job.applicationDeadline||'');setDeadlineError('');}}>Extend</button>}
                       {state==='draft'?null:(state==='active'||state==='scheduled')?<button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>void changePosting(job,{closed:true})}>Close posting</button>:<>
                         <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(job,true)}>Relaunch</button>
                         <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>void changePosting(job,{historyHidden:!job.historyHidden})}>{job.historyHidden?'Restore to history':'Remove from history'}</button>
@@ -644,8 +655,14 @@ export function CompanyDashboardPage() {
               <header><h1 className="font-display text-2xl font-bold">All candidates</h1>
                 <p className="mt-1 text-sm">Select a candidate to review their application, interview and notes.</p>
               </header>
-              <CandidateTable candidates={candidates} templates={templates} roleFilter={directoryRole}
-                onRoleFilterChange={setDirectoryRole} onSelectCandidate={(c,trigger)=>openProfile(c.id,trigger)} />
+              {roleApplicants&&<button type="button" className="profile-text-button" onClick={()=>{setProfileId(null);setRoleApplicants(false);setActiveTab('jobs');}}>← Back to jobs</button>}
+              <div className="candidate-review-layout" data-open={!!profileId} data-full={roleApplicants}>
+                <div hidden={roleApplicants&&!!profileId} className="candidate-review-list"><CandidateTable candidates={candidates} templates={templates} roleFilter={directoryRole}
+                  onRoleFilterChange={setDirectoryRole} onSelectCandidate={(c,trigger)=>openProfile(c.id,trigger)} /></div>
+                <CandidateScorecardDrawer candidate={candidates.find(c=>c.id===profileId)??null} presentation={roleApplicants?'full':'inline'}
+                  voiceSettings={voiceSettings} onClose={closeProfile} onUpdateStatus={updateCandidateStatus}
+                  onUpdateNotes={updateCandidateNotes} applications={candidates} onSelectApplication={setProfileId} returnFocusRef={profileTrigger}/>
+              </div>
             </section>
           )}
           {activeTab === 'shortlisted' && <CandidatePipeline candidates={filteredCandidates} templates={templates}
@@ -789,9 +806,15 @@ export function CompanyDashboardPage() {
       </div>
       </div>
 
-      <CandidateScorecardDrawer candidate={candidates.find(c=>c.id===profileId)??null}
+      {activeTab!=='candidates'&&<CandidateScorecardDrawer candidate={candidates.find(c=>c.id===profileId)??null}
         voiceSettings={voiceSettings} onClose={closeProfile} onUpdateStatus={updateCandidateStatus}
-        onUpdateNotes={updateCandidateNotes} applications={candidates} onSelectApplication={setProfileId} returnFocusRef={profileTrigger} />
+        onUpdateNotes={updateCandidateNotes} applications={candidates} onSelectApplication={setProfileId} returnFocusRef={profileTrigger} />}
+      {deadlineJob&&<div role="dialog" aria-modal="true" aria-labelledby="deadline-dialog-title" className="fixed inset-0 z-50 flex items-center justify-center p-4" onKeyDown={e=>{if(e.key==='Escape'&&!jobBusy)setDeadlineJob(null);}}>
+        <div className="fixed inset-0 bg-black/50" aria-hidden="true" onClick={()=>{if(!jobBusy)setDeadlineJob(null);}}/>
+        <section className="relative z-10 w-full max-w-[520px] rounded-xl border shadow-xl" style={{background:'var(--ws-surface,#fff)',color:'var(--ws-text,#222)',borderColor:'var(--ws-border,#ddd)'}}>
+          <header className="flex items-start justify-between gap-4 border-b px-5 py-4" style={{borderColor:'var(--ws-border,#ddd)'}}><div><h2 id="deadline-dialog-title" className="text-lg font-bold">Change application deadline</h2><p className="mt-1 text-sm" style={{color:'var(--ws-muted,#666)'}}>{deadlineJob.roleTitle}</p></div><button type="button" aria-label="Close deadline dialog" disabled={jobBusy} onClick={()=>setDeadlineJob(null)}><X size={20}/></button></header>
+          <form onSubmit={e=>{e.preventDefault();void saveDeadline();}}><div className="grid gap-4 px-5 py-5"><label className="grid gap-2 text-sm font-medium" htmlFor="new-application-deadline">New end date<DeadlineDatePicker id="new-application-deadline" value={newDeadline} onChange={setNewDeadline} min={deadlineMin} required/></label><p className="rounded-lg border-l-[3px] border-[#aa2630] p-3 text-sm" style={{background:'var(--ws-subtle,#f3f3f3)',color:'var(--ws-muted,#666)'}}>Existing applications will not be affected.</p>{deadlineError&&<p role="alert" className="profile-error">{deadlineError}</p>}</div><footer className="flex flex-wrap justify-end gap-2 border-t px-5 py-4" style={{borderColor:'var(--ws-border,#ddd)'}}><button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>setDeadlineJob(null)}>Cancel</button><button type="submit" className="candidate-directory-view" disabled={jobBusy||!newDeadline}>{jobBusy?'Saving…':'Save changes'}</button></footer></form>
+        </section></div>}
       {/* Post a Job Modal Box */}
       {showNewJobForm && (
         <div

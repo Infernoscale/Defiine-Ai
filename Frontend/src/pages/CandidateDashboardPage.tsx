@@ -734,7 +734,7 @@ export function CandidateDashboardPage() {
                   ]}
                 />
               </section>}
-              {activeTab==='browse'&&<BrowseJobs jobs={filteredJobs} allJobs={templates} token={token||''} userId={user?.id||''} hasApplied={hasApplied} onApply={job=>{setReviewJob(job);setApplyError('');}} formatSalary={formatSalaryRange}/>}
+              {activeTab==='browse'&&<BrowseJobs jobs={filteredJobs} allJobs={templates} token={token||''} userId={user?.id||''} hasApplied={hasApplied} onApply={job=>{setReviewJob(job);setApplyError('');}} onTrack={job=>{setSelectedJob(job);setActiveTab('applied');}} formatSalary={formatSalaryRange}/>}
 
           {activeTab === 'applied' && (
             <div className="space-y-5">

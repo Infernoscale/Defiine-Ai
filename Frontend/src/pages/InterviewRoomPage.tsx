@@ -539,14 +539,15 @@ export function InterviewRoomPage() {
               {activeSample&&<p className="call-preview-notice">Interactive design preview · No camera, microphone or external agent connected.</p>}
               <div className="call-video-grid" data-recruiter-preview={activeSample&&showRecruiterPreview}>
                 <article className="call-video-tile call-agent-tile">
+                  <div className="call-stage-question"><span>{readyToComplete?'READY TO SUBMIT':'QUESTION '+String(questionIndex+1).padStart(2,'0')}</span><p>{readyToComplete?'Your responses have been saved. Submit to finish the interview.':livePrompt||job.questions[questionIndex]?.prompt||'Tell us about your relevant experience.'}</p></div>
                   <div className="call-agent-mark" data-speaking={speaking} aria-hidden="true">
-                    {agentAnimation==='orbital'?<div className="agent-orbital"><i/><i/><i/><b/></div>:<div className="agent-waveform"><i/><i/><i/><i/><i/></div>}
+                    {agentAnimation==='orbital'?<div className="agent-orbital"><i/><i/><i/><b/></div>:<div className="agent-waveform"><i/><i/><i/><i/><i/><i/><i/><i/></div>}
                   </div>
-                  <p className="call-tile-center-title">Interview agent</p>
+                  <p className="call-tile-center-title">AI interviewer</p>
                   <p className="call-tile-center-subtitle">{speaking ? 'Speaking' : activeSample ? 'Agent UI preview' : 'Ready to read the question'}</p>
-                  <div className="call-tile-caption"><span>Define.ai interviewer</span><span className="call-audio-tag"><AudioLines size={15} aria-hidden="true"/> Voice</span></div>
+                  <span className="sr-only"><AudioLines size={15} aria-hidden="true"/> Voice interviewer</span>
                 </article>
-                <article className="call-video-tile">
+                <article className="call-video-tile call-camera-tile">
                   <video ref={videoRef} autoPlay muted playsInline className={camStatus==='granted'&&!cameraOff?'call-video-feed':'hidden'}/>
                   {(camStatus!=='granted'||cameraOff)&&<div className="call-camera-placeholder"><CandidateAvatar className="call-candidate-avatar" fallback={(user?.name||'Candidate').charAt(0).toUpperCase()}/><p>{cameraOff?'Camera off':activeSample?'Camera preview':'Camera unavailable'}</p></div>}
                   <div className="call-tile-caption"><span>{user?.name||'Candidate'} <small>· You</small></span>{micMuted?<MicOff size={17} aria-label="Microphone muted"/>:<Mic size={17} aria-label="Microphone control"/>}</div>

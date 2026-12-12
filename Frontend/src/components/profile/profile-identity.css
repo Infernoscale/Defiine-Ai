@@ -174,7 +174,7 @@
 .education-result-tail small { display:block; color:var(--account-muted); font-size:12px; font-weight:400; }
 .profile-overview .profile-degree-view { border:0; padding:12px 0; border-top:1px solid var(--account-line); border-radius:0; }
 .profile-overview .profile-degree-stats { grid-template-columns:1fr; padding:0; border:0; background:transparent; }
-.profile-overview .resume-document { align-items:center; min-width:0; }
+.profile-overview .resume-document { align-items:center; min-width:0; background:transparent; border:0; padding:6px 0; border-radius:0; }
 .resume-file-open { flex:1; min-width:0; text-align:left; color:var(--account-text); cursor:pointer; }
 .resume-file-open strong { overflow-wrap:anywhere; }
 .resume-file-open span { display:block; color:var(--account-muted); font-size:12px; margin-top:3px; }

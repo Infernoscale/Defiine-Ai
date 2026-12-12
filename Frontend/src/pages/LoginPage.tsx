@@ -152,7 +152,7 @@ export function LoginPage({ comparison }: { comparison?: AuthComparisonOptions }
           </div>
 
           <div>
-            <div className="flex items-baseline justify-between gap-2"><label htmlFor="login-password" className="login-label">Password</label><Link className="action-underline text-xs font-semibold text-[#aa2630]" to="/forgot-password">Forgot password?</Link></div>
+            <label htmlFor="login-password" className="login-label">Password</label>
             <div className="login-password-wrap">
               <input
                 id="login-password"
@@ -175,6 +175,7 @@ export function LoginPage({ comparison }: { comparison?: AuthComparisonOptions }
                 {showPassword ? <EyeOff size={21} strokeWidth={1.7} aria-hidden="true" /> : <Eye size={21} strokeWidth={1.7} aria-hidden="true" />}
               </button>
             </div>
+            <Link className="login-forgot-password" to="/forgot-password">Forgot password?</Link>
           </div>
 
           {error && <div role="alert" className="login-error">{error}</div>}
