@@ -163,6 +163,7 @@ export type UserRole = 'candidate' | 'recruiter';
 
 export interface AuthUser {
   githubConnected?:boolean;
+  googleConnected?:boolean;
   id: string;
   name: string;
   email: string;

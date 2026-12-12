@@ -9,10 +9,11 @@ interface Props {
   candidates: CandidateRecord[];
   onSchedule: (id: string, startsAt: string, durationMinutes: number,nextRound?:boolean) => Promise<InvitationDelivery>;
   preview: boolean;
+  onScheduled?: (message:string)=>void;
 }
 
 // Review-only UI: scheduling and agent orchestration remain separate backend services.
-export function InterviewSetupPreview({ templates, candidates, onSchedule, preview }: Props) {
+export function InterviewSetupPreview({ templates, candidates, onSchedule, preview, onScheduled }: Props) {
   const [roleId, setRoleId] = useState(templates[0]?.id ?? '');
   const [candidateId, setCandidateId] = useState('');
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');
@@ -35,6 +36,7 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
     let delivery:InvitationDelivery;
     try{delivery=await onSchedule(candidate.id,startsAt.toISOString(),Number(duration),nextRound);}catch(e){setError(e instanceof Error?e.message:'Unable to schedule interview.');return;}finally{setBusy(false);}
     setDraft({ name: candidate.name, title: role.roleTitle, date, time, duration,delivery });
+    onScheduled?.(delivery==='sent'?'Interview scheduled. Email accepted by mail service.':delivery==='failed'?'Interview scheduled. Email delivery failed.':'Interview scheduled.');
   };
   return <section className="profile-section interview-setup-preview" aria-label="Create video interview">
     <header><div className="interview-setup-label"><Video size={17} aria-hidden="true"/> Video interview{preview ? " · Design preview" : ""}</div><h2>Create an interview</h2><p>Choose a role, candidate and time for an AI-led video interview. The interview will appear in the candidate’s workspace.</p></header>

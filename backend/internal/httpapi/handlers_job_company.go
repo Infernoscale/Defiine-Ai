@@ -23,6 +23,7 @@ func(s *Server) handleJobCompany(w http.ResponseWriter,r *http.Request){
  // email, private storage keys, or unrelated profile data.
  details:=p.Company
  if details==nil{details=&models.CompanyDetails{}}
+ w.Header().Set("Cache-Control","no-store")
  writeJSON(w,200,map[string]any{"name":company.Company,"company":details,"hasLogo":p.Logo!=nil})
 }
 func(s *Server) handleJobCompanyLogo(w http.ResponseWriter,r *http.Request){

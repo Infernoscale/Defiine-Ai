@@ -1,7 +1,7 @@
 import type { UserRole } from './domain';
 
 export type GradeUnit = 'percentage' | 'cgpa10' | 'cgpa4';
-export interface AcademicResult { value: number | null; unit: GradeUnit }
+export interface AcademicResult { value: number | null; unit: GradeUnit; hidden?: boolean }
 export interface SemesterResult extends AcademicResult { semester: number }
 export type DegreeStatus = 'not_started' | 'pursuing' | 'completed';
 export interface DegreeRecord {
@@ -25,7 +25,12 @@ export interface Certification {
   issuedMonth: string;
   url: string;
 }
+export type CustomSectionIcon = 'file'|'briefcase'|'award'|'book'|'code'|'heart'|'star'|'globe'|'graduation';
+export interface CustomProfileEntry { id:string; title:string; description:string }
+export interface CustomProfileSection { id:string; title:string; icon:CustomSectionIcon; private?:boolean; entries:CustomProfileEntry[] }
+export interface SharedEducationRecord { id:string; title:string; institution?:string; status?:string; result?:AcademicResult }
 export interface CareerProfile {
+  customSections?:CustomProfileSection[];
   headline?: string;
   about?: string;
   location?: string;
@@ -34,6 +39,8 @@ export interface CareerProfile {
 }
 export interface ProfileLink { label: string; url: string }
 export interface SharedCareerProfile extends CareerProfile {
+  cover?:ProfileFile;
+  education?:SharedEducationRecord[];
   photo?: ProfileFile;
   resume?: ProfileFile;
   links?: Record<string,string>;

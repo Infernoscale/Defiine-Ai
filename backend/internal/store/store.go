@@ -411,6 +411,15 @@ func (s *Store) UpsertOAuthUser(name, email, role string) (string, models.User, 
 
 // UpsertOAuthUserWithProvider signs in an existing user by email or creates a new account from a verified OAuth profile.
 func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string, identity ...int64) (string, models.User, error) {
+ return s.upsertOAuthUser(name,email,role,provider,"",false,identity...)
+}
+
+// UpsertGoogleOAuthUser accepts only a verified provider identity from the server callback.
+func (s *Store) UpsertGoogleOAuthUser(name,email,role,subject string,authoritative bool)(string,models.User,error){
+ if !validGoogleSubject(subject){return "",models.User{},ErrGoogleLinkConflict}
+ return s.upsertOAuthUser(name,email,role,"google",subject,authoritative)
+}
+func (s *Store) upsertOAuthUser(name,email,role,provider,googleSubject string,authoritative bool,identity ...int64)(_ string,_ models.User,resultErr error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -432,26 +441,41 @@ func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string, 
 		cleanName = strings.Split(cleanEmail, "@")[0]
 	}
 	company := ""
-	if role == "recruiter" {
-		company = "Define.ai Talent"
-	}
 
 	var githubID int64
  if cleanProvider=="github"&&len(identity)>0{githubID=identity[0]}
  var found *models.StoredUser
+ if googleSubject!="" {
+  for i:=range s.users {if s.users[i].GoogleSubject==googleSubject {found=&s.users[i];break}}
+ }
  if githubID>0 {
   for i:=range s.users{if s.users[i].GitHubAccountID==githubID{found=&s.users[i];break}}
  }
  if found==nil {
   for i:=range s.users {
    if strings.EqualFold(s.users[i].Email,cleanEmail){
+    if googleSubject!="" {
+     u:=s.users[i]
+     if u.GoogleSubject!="" {return "",models.User{},ErrGoogleLinkConflict}
+     // Password/GitHub accounts need an explicit authenticated connection.
+     // Legacy Google accounts may bind their stable subject using an authoritative email.
+     if u.AuthProvider!="google" || !authoritative || u.VerificationPending {return "",models.User{},ErrGoogleLinkRequired}
+    }
     if githubID>0&&s.users[i].GitHubAccountID>0&&s.users[i].GitHubAccountID!=githubID{return "",models.User{},ErrGitHubLinkConflict}
     found=&s.users[i];break
    }
   }
  }
 
-	now := time.Now().UTC()
+ if googleSubject!="" && found==nil && !authoritative {return "",models.User{},ErrGoogleLinkRequired}
+ if googleSubject!="" && found!=nil && found.VerificationPending {return "",models.User{},ErrGoogleLinkRequired}
+ // Preserve in-memory identity/session state if writing the Google change fails.
+ if googleSubject!="" {
+  previousUsers:=append([]models.StoredUser(nil),s.users...)
+  previousSessions:=make(map[string]models.AuthSession,len(s.sessions));for k,v:=range s.sessions{previousSessions[k]=v}
+  defer func(){if resultErr!=nil{s.users=previousUsers;s.sessions=previousSessions;_ = s.persistLocalLocked(s.buildSnapshotLocked())}}()
+ }
+ now := time.Now().UTC()
  if loginOnly {if found==nil{return "",models.User{},ErrOAuthAccountMissing};role=found.Role}
 	if found == nil {
 		sec, _ := auth.GenerateSecret()
@@ -460,6 +484,7 @@ func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string, 
 			return "", models.User{}, err
 		}
 		stored := models.StoredUser{
+ GoogleSubject:googleSubject,
  GitHubAccountID:githubID,
 			ID:           auth.GenerateRandomID("usr"),
 			Name:         cleanName,
@@ -498,7 +523,7 @@ func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string, 
 		} else {
 			found.PasswordEnabled = found.SupportsPassword()
 		}
-		if found.AuthProvider == "" || found.AuthProvider == "define" {
+		if googleSubject == "" && (found.AuthProvider == "" || found.AuthProvider == "define") {
 			found.AuthProvider = cleanProvider
 		}
 		found.VerificationPending = false
@@ -506,11 +531,10 @@ func (s *Store) UpsertOAuthUserWithProvider(name, email, role, provider string, 
 		found.VerificationOTPHash = ""
 		found.VerificationLinkHash = ""
 		found.VerificationAttempts = 0
-		if role == "recruiter" && found.Company == "" {
-			found.Company = "Define.ai Talent"
-		}
+
 	}
 
+	if googleSubject!=""{found.GoogleSubject=googleSubject}
 	if githubID>0{found.GitHubAccountID=githubID}
  token, err := s.createSessionLocked(*found, now)
 	if err != nil {

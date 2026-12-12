@@ -1,3 +1,4 @@
+import { GoogleConnectedAccount } from "../components/profile/GoogleConnectedAccount";
 import { CandidateInterviews } from '../components/dashboard/CandidateInterviews';
 import { WorkspaceOverview } from '../components/dashboard/WorkspaceOverview';
 import overviewIllustration from '../assets/editorial/cta-seeker.webp';
@@ -166,7 +167,7 @@ export function CandidateDashboardPage() {
 
   const hasApplied = (id: string) => appliedJobs.some(job => job.id === id);
   const upcomingJobs = appliedJobs.filter(job => { const record = myRecords.find(r => r.roleId === job.id); return !!record?.interviewSchedule && !record.interviewedAt && !record.interviewTerminatedAt && record.status !== 'Rejected' && record.status !== 'Hired'; });
-  const completedRecords = myRecords.flatMap(r=>[...(r.previousRounds||[]).map(round=>({id:r.id+':'+round.round,roleId:r.roleId,roleTitle:r.roleTitle,round:round.round,overallScore:round.overallScore,completedAt:round.completedAt,summary:round.summary||'Interview completed.'})),...(r.interviewedAt?[{id:r.id+':'+(r.interviewRound||1),roleId:r.roleId,roleTitle:r.roleTitle,round:r.interviewRound||1,overallScore:r.overallScore,completedAt:r.interviewedAt,summary:r.summary}]:[])]).sort((a,b)=>b.completedAt.localeCompare(a.completedAt));
+  const completedRecords = myRecords.flatMap(r=>[...(r.previousRounds||[]).map(round=>({id:r.id+':'+round.round,roleId:r.roleId,roleTitle:r.roleTitle,round:round.round,overallScore:round.overallScore,completedAt:round.completedAt,duration:round.schedule?.durationMinutes,summary:round.summary||'Interview completed.'})),...(r.interviewedAt?[{id:r.id+':'+(r.interviewRound||1),roleId:r.roleId,roleTitle:r.roleTitle,round:r.interviewRound||1,overallScore:r.overallScore,completedAt:r.interviewedAt,duration:r.interviewSchedule?.durationMinutes,summary:r.summary}]:[])]).sort((a,b)=>b.completedAt.localeCompare(a.completedAt));
   const kpis = useMemo(() => {
     const completed = completedRecords;
     const avgScore =
@@ -404,9 +405,9 @@ export function CandidateDashboardPage() {
 
         {/* Main Content */}
         <main className="workspace-content flex-1 px-4 py-7 sm:px-8 lg:px-10 max-w-[1440px] w-full mx-auto space-y-6" data-workspace-section={activeTab}>
-          {activeTab === 'dashboard' && user && (!user.hasPassword || !user.githubConnected) && <div className="grid gap-2">
-            {!user.hasPassword && <section className="rounded-lg border border-[var(--ws-border)] bg-[var(--ws-surface)] px-4 py-3 text-[var(--ws-text)] flex items-center flex-wrap gap-3 account-password-card"><span className="w-10 h-10 shrink-0 grid place-items-center rounded-md bg-[var(--ws-subtle)]"><LockKeyhole size={21} className="account-password-lock-icon"/></span><div className="flex-1 min-w-[180px]"><h2 className="text-sm font-semibold">Add a password to your account</h2><p className="text-xs mt-1 text-[var(--ws-muted)]">Sign in with email and password alongside your connected account.</p></div><button type="button" className="browse-apply-button" onClick={()=>{setSettingsSection('security');setActiveTab('settings');}}>Create password</button></section>}
-            <GitHubConnectedAccount compact/>
+          {activeTab === 'dashboard' && user && ((user.authProvider==='google'&&!user.hasPassword) || !user.githubConnected || !user.googleConnected) && <div className="grid gap-2">
+            {user.authProvider==='google'&&!user.hasPassword && <section className="rounded-lg border border-[var(--ws-border)] bg-[var(--ws-surface)] px-4 py-3 text-[var(--ws-text)] flex items-center flex-wrap gap-3 account-password-card"><span className="w-10 h-10 shrink-0 grid place-items-center rounded-md bg-[var(--ws-subtle)]"><LockKeyhole size={21} className="account-password-lock-icon"/></span><div className="flex-1 min-w-[180px]"><h2 className="text-sm font-semibold">Add a password to your account</h2><p className="text-xs mt-1 text-[var(--ws-muted)]">Sign in with email and password alongside your connected account.</p></div><button type="button" className="browse-apply-button" onClick={()=>{setSettingsSection('security');setActiveTab('settings');}}>Create password</button></section>}
+            <GitHubConnectedAccount compact/><GoogleConnectedAccount compact/>
           </div>}
           {applyToast && (
             <div className="flex items-center gap-2 rounded-2xl border border-[#c5a09b]/40 bg-white px-4 py-3 text-sm font-medium text-[#281a1c] shadow-xs">
@@ -745,7 +746,8 @@ export function CandidateDashboardPage() {
                   ]}
                 />
               </section>}
-              {activeTab==='browse'&&<BrowseJobs jobs={filteredJobs} allJobs={templates} token={token||''} userId={user?.id||''} hasApplied={hasApplied} onApply={job=>{setReviewJob(job);setApplyError('');}} onTrack={job=>{setSelectedJob(job);setReviewJob(null);setActiveTab('applied');}} formatSalary={formatSalaryRange} reviewJob={reviewJob} onReviewClose={()=>{setReviewJob(null);setApplyError('');}} reviewPanel={close=>reviewJob&&<ApplicationReview key={reviewJob.id} inline job={templates.find(t=>t.id===reviewJob.id)||reviewJob} name={user?.name||''} email={user?.email||''} busy={applyBusy} error={applyError} onBack={()=>{setReviewJob(null);setApplyError('');}} onClose={close} onEdit={section=>{setSettingsSection(section);setActiveTab('settings');}} onSubmit={()=>void handleApplyJob(templates.find(t=>t.id===reviewJob.id)||reviewJob)}/>}/> }
+              {activeTab==='browse'&&<BrowseJobs jobs={filteredJobs} allJobs={templates} token={token||''} userId={user?.id||''} hasApplied={hasApplied} onApply={job=>{setReviewJob(job);setApplyError('');}} onTrack={job=>{setSelectedJob(job);setReviewJob(null);setActiveTab('applied');}} formatSalary={formatSalaryRange} reviewJob={reviewJob} onReviewClose={()=>{setReviewJob(null);setApplyError('');}}/>}
+              {activeTab==='browse'&&reviewJob&&<ApplicationReview key={reviewJob.id} job={templates.find(t=>t.id===reviewJob.id)||reviewJob} name={user?.name||''} email={user?.email||''} busy={applyBusy} error={applyError} onBack={()=>{setReviewJob(null);setApplyError('');}} onClose={()=>{setReviewJob(null);setApplyError('');}} onEdit={section=>{setSettingsSection(section);setActiveTab('settings');}} onSubmit={()=>void handleApplyJob(templates.find(t=>t.id===reviewJob.id)||reviewJob)}/>}
 
           {activeTab === 'applied' && <AppliedJobs jobs={appliedJobs} records={myRecords} dates={appliedDates} selectedJob={selectedJob} onSelect={setSelectedJob} onBrowse={()=>setActiveTab('browse')}/>}
 

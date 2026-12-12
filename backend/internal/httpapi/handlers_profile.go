@@ -8,6 +8,7 @@ import (
 
 	"defineai-backend/internal/models"
 	"defineai-backend/internal/profile"
+	"defineai-backend/internal/store"
 )
 
 func (s *Server) profileUser(w http.ResponseWriter, r *http.Request) (*models.User, bool) {
@@ -63,13 +64,31 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Candidate *models.CandidateDetails `json:"candidate"`
-		Complete  bool                     `json:"complete"`
-		Company   *models.CompanyDetails   `json:"company"`
+		Candidate     *models.CandidateDetails `json:"candidate"`
+		Complete      bool                     `json:"complete"`
+		Company       *models.CompanyDetails   `json:"company"`
+		RecruiterName *string                  `json:"recruiterName"`
+		CompanyName   *string                  `json:"companyName"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", "Invalid profile details.")
 		return
+	}
+	if req.RecruiterName != nil || req.CompanyName != nil {
+		if u.Role != "recruiter" || u.VerificationPending || req.Candidate != nil {
+			profileError(w, profile.ErrForbidden)
+			return
+		}
+		updated, err := s.store.UpdateRecruiterIdentity(u.ID, req.RecruiterName, req.CompanyName)
+		if err != nil {
+			if errors.Is(err, store.ErrInvalidRecruiterIdentity) {
+				writeError(w, 400, "invalid_recruiter_identity", "Enter a valid recruiter and company name (up to 120 characters).")
+			} else {
+				profileError(w, err)
+			}
+			return
+		}
+		u = &updated
 	}
 	p, err := s.profiles.Update(r.Context(), *u, req.Candidate, req.Complete, req.Company)
 	if err != nil {

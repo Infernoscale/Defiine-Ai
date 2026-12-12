@@ -383,8 +383,8 @@ export async function resetRecruiterDemoRemote(token?: string | null): Promise<{
 export function getAccountProfile(token: string): Promise<{ profile: AccountProfile }> {
   return requestJSON('/api/profile', { token });
 }
-export function saveAccountProfile(token: string, candidate: CandidateDetails | undefined, complete: boolean, company?:CompanyDetails): Promise<{ profile: AccountProfile }> {
-  return requestJSON('/api/profile', { token, method: 'PUT', body: JSON.stringify({ candidate, complete, company }) });
+export function saveAccountProfile(token: string, candidate: CandidateDetails | undefined, complete: boolean, company?:CompanyDetails, identity?:{recruiterName?:string;companyName?:string}): Promise<{ profile: AccountProfile }> {
+  return requestJSON('/api/profile', { token, method: 'PUT', body: JSON.stringify({ candidate, complete, company, ...identity }) });
 }
 export function uploadProfileFile(token: string, kind: ProfileFileKind, file: File): Promise<{ profile: AccountProfile }> {
   const body = new FormData(); body.append('file', file);
@@ -428,7 +428,7 @@ export const cancelPendingRegistration = (token: string) => requestJSON<{ok:bool
 
 export const createGooglePassword = (token: string, password: string) => requestJSON<{ok:boolean}>('/api/auth/password/create', {method:'POST',token,body:JSON.stringify({password}),timeoutMs:20000});
 
-export async function fetchRecruiterSharedFile(token: string, applicationId: string, kind:'photo'|'resume', signal:AbortSignal):Promise<Blob> {
+export async function fetchRecruiterSharedFile(token: string, applicationId: string, kind:'photo'|'resume'|'cover', signal:AbortSignal):Promise<Blob> {
   if (VISUAL_PREVIEW) throw new ApiError(503,'preview_only','Preview files are not uploaded.');
   const res=await fetch(API_BASE+'/api/recruiter/candidates/'+encodeURIComponent(applicationId)+'/files/'+kind,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])});
   if(!res.ok)throw new ApiError(res.status,'file_unavailable','This file is not shared or is unavailable.');
@@ -465,3 +465,6 @@ export const markNotificationRead=(token:string,ids:string[])=>requestJSON<{read
 
 export const startGitHubLink=(token:string)=>requestJSON<{configured:boolean;authUrl?:string}>('/api/auth/github/link',{method:'POST',token,timeoutMs:15000});
 export const completeGitHubLink=(token:string,code:string,state:string)=>requestJSON<{linked:boolean;user:AuthUser}>('/api/auth/github/callback',{method:'POST',token,body:JSON.stringify({code,state}),timeoutMs:30000});
+
+export const startGoogleLink=(token:string)=>requestJSON<{configured:boolean;authUrl?:string}>('/api/auth/google/link',{method:'POST',token,timeoutMs:15000});
+export const completeGoogleLink=(token:string,code:string,state:string)=>requestJSON<{linked:boolean;user:AuthUser}>('/api/auth/google/callback',{method:'POST',token,body:JSON.stringify({code,state}),timeoutMs:30000});

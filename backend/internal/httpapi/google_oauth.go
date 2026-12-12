@@ -218,7 +218,15 @@ func (s *Server) verifyOAuthState(state string) (oauthStatePayload, error) {
 	return payload, nil
 }
 
-func (s *Server) handleGoogleOAuthStart(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleGoogleOAuthStart(w http.ResponseWriter, r *http.Request) { s.startGoogleOAuth(w,r,"") }
+func (s *Server) handleGoogleLinkStart(w http.ResponseWriter,r *http.Request){
+ u,sid,ok:=s.requireAuth(w,r);if !ok{return}
+ if u.VerificationPending{writeError(w,403,"verification_required","Verify your email before connecting Google.");return}
+ if err:=s.store.CanLinkGoogle(u.ID,sid);err!=nil{writeError(w,403,"recent_authentication_required","Sign in again before connecting Google.");return}
+ s.startGoogleOAuth(w,r,sid)
+}
+func (s *Server) startGoogleOAuth(w http.ResponseWriter, r *http.Request,linkSession string) {
+ w.Header().Set("Cache-Control","no-store")
 	if !s.googleOAuth.Enabled() {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"configured": false,
@@ -231,7 +239,8 @@ func (s *Server) handleGoogleOAuthStart(w http.ResponseWriter, r *http.Request) 
 		role = "candidate"
 	}
 
-	state, err := s.signOAuthState(role)
+	if linkSession!=""{role="existing"}
+ state, err := s.signOAuthStateForProvider(role,"google",linkSession)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "oauth_state_failed", "Failed to initialize Google sign-in.")
 		return
@@ -281,13 +290,21 @@ func (s *Server) handleGoogleOAuthCallback(w http.ResponseWriter, r *http.Reques
 	}
 
 	statePayload, err := s.verifyOAuthState(req.State)
-	if err != nil || statePayload.LinkSession!="" || (statePayload.Provider!=""&&statePayload.Provider!="google") {
+	if err != nil || (statePayload.Provider!=""&&statePayload.Provider!="google") {
 		writeError(w, http.StatusBadRequest, "invalid_oauth_state", "Google sign-in session expired or is invalid. Please try again.")
 		return
 	}
 
-	cfg := s.googleOAuth.withDefaults()
-	form := url.Values{}
+ w.Header().Set("Cache-Control","no-store")
+ var linkUserID string
+ if statePayload.LinkSession!=""{
+  u,sid,ok:=s.requireAuth(w,r);if !ok{return}
+  if sid!=statePayload.LinkSession||u.VerificationPending{writeError(w,403,"google_link_session_mismatch","Start Google linking from your current verified account.");return}
+  if err:=s.store.CanLinkGoogle(u.ID,sid);err!=nil{writeError(w,403,"recent_authentication_required","Sign in again before connecting Google.");return}
+  linkUserID=u.ID
+ }
+ cfg := s.googleOAuth.withDefaults()
+ form := url.Values{}
 	form.Set("code", strings.TrimSpace(req.Code))
 	form.Set("client_id", cfg.ClientID)
 	form.Set("client_secret", cfg.ClientSecret)
@@ -304,7 +321,7 @@ func (s *Server) handleGoogleOAuthCallback(w http.ResponseWriter, r *http.Reques
 
 	tokenBody, _ := io.ReadAll(io.LimitReader(tokenResp.Body, 64*1024))
 	if tokenResp.StatusCode != http.StatusOK {
-		log.Printf("google oauth token rejected (status=%d): %s", tokenResp.StatusCode, string(tokenBody))
+		log.Printf("google oauth token rejected (status=%d)", tokenResp.StatusCode)
 		writeError(w, http.StatusBadGateway, "google_token_rejected", fmt.Sprintf("Google rejected the authorization code (HTTP %d).", tokenResp.StatusCode))
 		return
 	}
@@ -341,15 +358,29 @@ func (s *Server) handleGoogleOAuthCallback(w http.ResponseWriter, r *http.Reques
 		Name  string `json:"name"`
 		Email string `json:"email"`
 		EmailVerified bool `json:"email_verified"`
+ Subject string `json:"sub"`
+ HostedDomain string `json:"hd"`
 	}
-	if err := json.Unmarshal(userBody, &profile); err != nil || strings.TrimSpace(profile.Email) == "" || !profile.EmailVerified {
+	if err := json.Unmarshal(userBody, &profile); err != nil || strings.TrimSpace(profile.Email) == "" || !profile.EmailVerified || strings.TrimSpace(profile.Subject)=="" {
 		writeError(w, http.StatusBadGateway, "google_profile_invalid", "Google profile did not include a verified email address.")
 		return
 	}
 
-	token, user, err := s.store.UpsertOAuthUser(profile.Name, profile.Email, statePayload.Role)
-	if err != nil {
-		if errors.Is(err,store.ErrOAuthAccountMissing){writeError(w,404,"oauth_account_missing","No account found for this email. Create a candidate or recruiter account first.");return}
+	if linkUserID!=""{
+  user,err:=s.store.LinkGoogleAccount(linkUserID,statePayload.LinkSession,profile.Email,profile.Subject)
+  if errors.Is(err,store.ErrGoogleLinkConflict){writeError(w,409,"google_link_conflict","Google must have the same verified email and must not be connected to another account.");return}
+  if errors.Is(err,store.ErrRecentAuthentication){writeError(w,403,"recent_authentication_required","Sign in again before connecting Google.");return}
+  if err!=nil{writeError(w,500,"google_link_failed","Unable to connect Google. Please try again.");return}
+  writeJSON(w,200,map[string]any{"user":user,"linked":true});return
+ }
+ // Google is authoritative for Gmail and managed Workspace mailboxes, not arbitrary third-party addresses.
+ email:=strings.ToLower(strings.TrimSpace(profile.Email));domain:="";if i:=strings.LastIndex(email,"@");i>=0{domain=email[i+1:]}
+ authoritative:=domain=="gmail.com"||domain=="googlemail.com"||(domain!=""&&strings.EqualFold(domain,strings.TrimSpace(profile.HostedDomain)))
+ token, user, err := s.store.UpsertGoogleOAuthUser(profile.Name, profile.Email, statePayload.Role,profile.Subject,authoritative)
+ if err != nil {
+  if errors.Is(err,store.ErrGoogleLinkRequired){writeError(w,409,"google_link_required","Sign in with your existing account, verify your email, then connect Google in Security settings. For a new account, use email registration.");return}
+  if errors.Is(err,store.ErrGoogleLinkConflict){writeError(w,409,"google_link_conflict","This Google account cannot sign in to the requested account.");return}
+  if errors.Is(err,store.ErrOAuthAccountMissing){writeError(w,404,"oauth_account_missing","No account found for this email. Create a candidate or recruiter account first.");return}
 		if errors.Is(err, store.ErrOAuthRoleMismatch) {
 			writeError(w, http.StatusConflict, "oauth_role_mismatch", "This email is registered under a different account role. Select your original role to sign in.")
 			return

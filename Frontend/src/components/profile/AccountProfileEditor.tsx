@@ -1,3 +1,5 @@
+import { GoogleConnectedAccount } from "./GoogleConnectedAccount";
+import { CustomSectionsEditor, CustomSectionContent, CustomSectionIconView, customIcons } from "./CustomProfileSections";
 import { sampleCareer } from '../../data/sampleCareer';
 import { CareerCertifications, CareerExperience, CertificationEditor, ExperienceEditor, RecordPencil } from './CareerSections';
 import { SelectDropdown } from '../ui/SelectDropdown';
@@ -35,8 +37,9 @@ function GradeField({label, value, onChange}:{label:string;value:AcademicResult;
     <div className="profile-grade-input">
       <input id={id} type="number" inputMode="decimal" min={0} max={gradeLimit(value.unit)} step="0.01"
         value={value.value ?? ''} placeholder="Not entered" onChange={e=>onChange({...value,value:e.target.value===''?null:Number(e.target.value)})} />
-      <SelectDropdown ariaLabel={label+' grading scale'} value={value.unit} onChange={v=>onChange({value:null,unit:v as GradeUnit})} options={[{value:'percentage',label:'Percentage'},{value:'cgpa10',label:'CGPA / 10'},{value:'cgpa4',label:'GPA / 4'}]}/>
+      <SelectDropdown ariaLabel={label+' grading scale'} value={value.unit} onChange={v=>onChange({...value,value:null,unit:v as GradeUnit})} options={[{value:'percentage',label:'Percentage'},{value:'cgpa10',label:'CGPA / 10'},{value:'cgpa4',label:'GPA / 4'}]}/>
     </div>
+    <label className="grade-visibility"><input type="checkbox" checked={Boolean(value.hidden)} onChange={e=>onChange({...value,hidden:e.target.checked})}/> Hide this grade from profile and recruiters</label>
   </div>;
 }
 
@@ -153,7 +156,7 @@ function FileField({kind,disabled}:{kind:ProfileFileKind;disabled:boolean}) {
   </div>;
 }
 
-type EditorSection = 'experience' | 'certifications' | 'basic' | 'education' | 'resume' | 'photo' | 'company' | 'logo' | 'cover' | 'links';
+type EditorSection = 'custom-sections' | `custom:${string}` | 'experience' | 'certifications' | 'basic' | 'education' | 'resume' | 'photo' | 'company' | 'logo' | 'cover' | 'links';
 export type SettingsSection = EditorSection | 'recruiter' | 'security' | 'interviews' | 'notifications' | 'preferences';
 
 const candidateSections = [
@@ -181,6 +184,8 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
   const profile=ctx.profile;
   const [candidate,setCandidate]=useState<CandidateDetails>(()=>profile?.candidate??emptyCandidate());
   const [company,setCompany]=useState<CompanyDetails>(()=>profile?.company??emptyCompany());
+  const [companyName,setCompanyName]=useState(()=>user?.company??'');
+  const [recruiterName,setRecruiterName]=useState(()=>user?.name??'');
   const [step, setStep] = useState(0);
   const [furthestStep, setFurthestStep] = useState(0);
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -236,6 +241,7 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
       nextStep();
       return;
     }
+    if (!isCandidate && (onboarding || section==='company' || section==='recruiter') && ((onboarding||section==='company')&&!companyName.trim() || (onboarding||section==='recruiter')&&!recruiterName.trim())) {setError('Enter your recruiter name and company name.');return;}
     if (onboarding && !(isCandidate ? profile.resume : profile.logo)) {
       setError(isCandidate ? 'Upload a résumé before completing setup.' : 'Upload a company logo before completing setup.');
       return;
@@ -247,6 +253,7 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
       const savedCandidate = profile.candidate ?? emptyCandidate();
       let candidateDetails = candidate;
       if (!onboarding) {
+        if(section==='custom-sections'||section?.startsWith('custom:')) candidateDetails={...savedCandidate,customSections:candidate.customSections};
         switch (section) {
           case 'basic':
             candidateDetails = { ...savedCandidate, headline: candidate.headline, about: candidate.about, location: candidate.location, shareCareerProfile: candidate.shareCareerProfile, shareDocuments: candidate.shareDocuments, address: candidate.address, dateOfBirth: candidate.dateOfBirth };
@@ -263,7 +270,7 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
       }
       const savedCompany = profile.company ?? emptyCompany();
       const companyDetails = !onboarding && section === 'links' ? { ...savedCompany, website: company.website, links: company.links, customLinks: company.customLinks } : company;
-      await ctx.save(isCandidate ? candidateDetails : undefined, onboarding || Boolean(isCandidate ? profile.resume : profile.logo), isCandidate ? undefined : companyDetails);
+      await ctx.save(isCandidate ? candidateDetails : undefined, onboarding || Boolean(isCandidate ? profile.resume : profile.logo), isCandidate ? undefined : section==='recruiter'&&!onboarding?undefined:companyDetails, !isCandidate&&!ctx.preview&&(onboarding||section==='company'||section==='recruiter')?{...(onboarding||section==='company'?{companyName:companyName.trim()}:{}),...(onboarding||section==='recruiter'?{recruiterName:recruiterName.trim()}: {})}:undefined);
       setCandidate(candidateDetails);
       setInvalidFields([]);
       setSavedRevision(n=>n+1);
@@ -272,7 +279,8 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
       onSaved?.();
     }catch(e){setError(errorMessage(e));}finally{setBusy(false);}
   };
-  const editingDetails = onboarding || section === 'basic' || section === 'education' || section === 'company' || section === 'experience' || section === 'certifications' || section === 'links';
+  const customEditing = isCandidate && (section==='custom-sections'||section?.startsWith('custom:'));
+  const editingDetails = Boolean(customEditing) || onboarding || section === 'basic' || section === 'education' || section === 'company' || section === 'recruiter' || section === 'experience' || section === 'certifications' || section === 'links';
   const editor = <form ref={setupForm} id={onboarding ? 'first-login-form' : undefined} hidden={!onboarding && !editingDetails && section !== 'resume' && section !== 'photo' && section !== 'logo' && section !== 'cover'} noValidate onSubmit={submit} onChange={event => { if(invalidFields.length) collectInvalid(event.currentTarget); }} className="profile-editor">
     {onboarding && <header className="setup-step-heading">
       <p>Step {step + 1} of {steps.length}</p>
@@ -316,24 +324,25 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
         </div>
       </section>}
       {section === 'education' && <>
-      <section className="profile-section">
+      {(!initialRecordId||initialRecordId==='school10'||initialRecordId==='school12')&&<section className="profile-section">
         <header><h2>School education</h2><p>10th and 12th academic records. Leave non-applicable results blank.</p></header>
         <div className="profile-grid">
-          <label>10th school<input value={candidate.school} maxLength={160} placeholder="School name" onChange={e=>field('school',e.target.value)}/></label>
-          <GradeField label="10th marks" value={candidate.grade10} onChange={v=>grade('grade10',v)}/>
-          <label>12th school / junior college<input value={candidate.higherSecondarySchool} maxLength={160} placeholder="School or junior college" onChange={e=>field('higherSecondarySchool',e.target.value)}/></label>
-          <GradeField label="12th marks" value={candidate.grade12} onChange={v=>grade('grade12',v)}/>
+          {(!initialRecordId||initialRecordId==='school10')&&<><label>10th school<input value={candidate.school} maxLength={160} placeholder="School name" onChange={e=>field('school',e.target.value)}/></label>
+          <GradeField label="10th marks" value={candidate.grade10} onChange={v=>grade('grade10',v)}/></>}
+          {(!initialRecordId||initialRecordId==='school12')&&<><label>12th school / junior college<input value={candidate.higherSecondarySchool} maxLength={160} placeholder="School or junior college" onChange={e=>field('higherSecondarySchool',e.target.value)}/></label>
+          <GradeField label="12th marks" value={candidate.grade12} onChange={v=>grade('grade12',v)}/></>}
         </div>
-      </section>
-      <section className="profile-section degree-section">
+      </section>}
+      {(!initialRecordId||!initialRecordId.startsWith('school'))&&<section className="profile-section degree-section">
         <header><h2>Higher education</h2><p>Record each qualification separately. Enter the official overall result, not an automatic average.</p></header>
-        <DegreeEditor title="Undergraduate / bachelor's" record={{id:'ug', institution:candidate.college,name:candidate.degree,status:candidate.undergraduateStatus??(candidate.college||candidate.degree?'pursuing':'not_started'),totalSemesters:candidate.undergraduateTotalSemesters??Math.max(8,...candidate.semesters.map(s=>s.semester)),completedSemesters:candidate.undergraduateCompletedSemesters??Math.max(0,...candidate.semesters.map(s=>s.semester)),overall:candidate.graduation,semesters:candidate.semesters}} onChange={d=>setCandidate(prev=>({...prev,college:d.institution,degree:d.name,undergraduateStatus:d.status,undergraduateTotalSemesters:d.totalSemesters,undergraduateCompletedSemesters:d.completedSemesters,graduation:d.overall,semesters:d.semesters}))}/>
-        <DegreeEditor title="Postgraduate / master's" record={candidate.postgraduate??newDegree('pg')} onChange={d=>setCandidate(prev=>({...prev,postgraduate:d}))}/>
-        {(candidate.additionalDegrees??[]).map((d,i)=><DegreeEditor key={d.id} title={'Additional qualification '+(i+1)} record={d} onChange={updated=>setCandidate(prev=>({...prev,additionalDegrees:prev.additionalDegrees?.map(x=>x.id===d.id?updated:x)}))} onRemove={()=>setCandidate(prev=>({...prev,additionalDegrees:prev.additionalDegrees?.filter(x=>x.id!==d.id)}))}/>)}
-        <button type="button" className="profile-outline-button" disabled={(candidate.additionalDegrees??[]).length>=8} onClick={()=>setCandidate(prev=>({...prev,additionalDegrees:[...(prev.additionalDegrees??[]),{...newDegree(crypto.randomUUID()),status:'pursuing'}]}))}><Plus size={16}/>Add another degree</button>
-      </section>
+        {(!initialRecordId||initialRecordId==='ug')&&<DegreeEditor title="Undergraduate / bachelor's" record={{id:'ug', institution:candidate.college,name:candidate.degree,status:candidate.undergraduateStatus??(candidate.college||candidate.degree?'pursuing':'not_started'),totalSemesters:candidate.undergraduateTotalSemesters??Math.max(8,...candidate.semesters.map(s=>s.semester)),completedSemesters:candidate.undergraduateCompletedSemesters??Math.max(0,...candidate.semesters.map(s=>s.semester)),overall:candidate.graduation,semesters:candidate.semesters}} onChange={d=>setCandidate(prev=>({...prev,college:d.institution,degree:d.name,undergraduateStatus:d.status,undergraduateTotalSemesters:d.totalSemesters,undergraduateCompletedSemesters:d.completedSemesters,graduation:d.overall,semesters:d.semesters}))}/>}
+        {(!initialRecordId||initialRecordId===(candidate.postgraduate?.id??'pg'))&&<DegreeEditor title="Postgraduate / master's" record={candidate.postgraduate??newDegree('pg')} onChange={d=>setCandidate(prev=>({...prev,postgraduate:d}))}/>}
+        {(candidate.additionalDegrees??[]).filter(d=>!initialRecordId||d.id===initialRecordId).map((d,i)=><DegreeEditor key={d.id} title={'Additional qualification '+(i+1)} record={d} onChange={updated=>setCandidate(prev=>({...prev,additionalDegrees:prev.additionalDegrees?.map(x=>x.id===d.id?updated:x)}))} onRemove={()=>setCandidate(prev=>({...prev,additionalDegrees:prev.additionalDegrees?.filter(x=>x.id!==d.id)}))}/>)}
+        {!initialRecordId&&<button type="button" className="profile-outline-button" disabled={(candidate.additionalDegrees??[]).length>=8} onClick={()=>setCandidate(prev=>({...prev,additionalDegrees:[...(prev.additionalDegrees??[]),{...newDegree(crypto.randomUUID()),status:'pursuing'}]}))}><Plus size={16}/>Add another degree</button>}
+      </section>}
       </>}
-      {section === 'experience' && <section className="profile-section">
+      {customEditing && <section className="profile-section"><header><h2>Custom sections</h2><p>Organize additional profile information. New sections are private until you choose to share them.</p></header><CustomSectionsEditor sections={candidate.customSections??[]} onChange={customSections=>setCandidate(prev=>({...prev,customSections}))} onlyId={section?.startsWith('custom:')?section.slice(7):undefined}/></section>}
+    {section === 'experience' && <section className="profile-section">
         <header><h2>Work experience</h2><p>List your roles and describe what you worked on.</p></header>
         <ExperienceEditor key={savedRevision} initialRecordId={savedRevision ? undefined : initialRecordId} entries={candidate.experience ?? []} onChange={experience => setCandidate(previous => ({ ...previous, experience }))}/>
       </section>}
@@ -343,9 +352,9 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
       </section>}
       {section === 'resume' && <section className="profile-section"><header>{!onboarding && <h2>Résumé</h2>}<p>Manage the PDF attached to your applications.</p></header><FileField kind="resume" disabled={busy}/></section>}
     </> : <>
-      {onboarding && section === 'recruiter' && <section className="profile-section">
-        <header><h3>Account details</h3><p>These details come from your recruiter account.</p></header>
-        <DetailsList rows={[[ 'Full name', user.name ], [ 'Account email', user.email ], [ 'Company', user.company ]]}/>
+      {section === 'recruiter' && <section className="profile-section">
+        <header><h3>Recruiter information</h3><p>Manage your own recruiter account. Your verified sign-in email is managed in Security.</p></header>
+        <div className="profile-grid"><label>Full name<input required maxLength={120} value={recruiterName} onChange={e=>setRecruiterName(e.target.value)}/></label><label>Verified email<input readOnly value={user.email}/></label><label>Organization<input readOnly value={companyName}/></label></div>
       </section>}
       {section === 'company' && <section className="profile-section company-setup-panel">
         <header>
@@ -353,9 +362,7 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
           <p>{onboarding ? 'These details are optional. You can edit them later in Settings.' : 'Your company information appears in your hiring workspace.'}</p>
         </header>
         <div className="profile-grid">
-          {!onboarding && <>
-            <label>Company name<input readOnly value={user.company || 'Your organization'}/></label>
-          </>}
+          <label>Company name<input required maxLength={120} placeholder="Your organization’s registered name" value={companyName} onChange={e=>setCompanyName(e.target.value)}/></label>
           <label>Industry<input value={company.industry} maxLength={120} onChange={e => setCompany({ ...company, industry: e.target.value })}/></label>
           <label>Company size<SelectDropdown ariaLabel="Company size" value={company.size} onChange={size => setCompany({ ...company, size })} options={['', '1–10', '11–50', '51–200', '201–500', '501–1,000', '1,001+'].map(value => ({ value, label: value || 'Select company size' }))}/></label>
           <label>Location<input value={company.location} maxLength={160} onChange={e => setCompany({ ...company, location: e.target.value })}/></label>
@@ -384,7 +391,7 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
     </div>}
   </form>;
 
-  if (!onboarding) return <>{message&&<ProfileSavedToast message={message} onClose={()=>setMessage('')}/>}{savedView ? <div className="profile-section profile-saved-records"><header className="profile-saved-header"><div><h2>{section==='basic'?'Personal information':section==='company'?'Company details':'Education'}</h2><p>Saved information</p></div><RecordPencil label="Edit saved information" onClick={()=>setSavedView(false)}/></header>{section==='basic'?<DetailsList rows={[[ 'Full name',user.name ],['Email address',user.email],['Professional headline',candidate.headline],['Location',candidate.location],['About',candidate.about],['Date of birth',candidate.dateOfBirth],['Address',candidate.address],['Career profile sharing',candidate.shareCareerProfile?'Enabled':'Disabled'],['Document sharing',candidate.shareCareerProfile&&candidate.shareDocuments?'Enabled':'Disabled']]}/>:section==='company'?<DetailsList rows={[[ 'Company',user.company ],['Industry',company.industry],['Company size',company.size],['Location',company.location],['Address',company.address],['About',company.description]]}/>:<EducationContent candidate={candidate} expanded onEdit={()=>setSavedView(false)}/>}</div>:editor}</>;
+  if (!onboarding) return <>{message&&<ProfileSavedToast message={message} onClose={()=>setMessage('')}/>}{savedView ? <div className="profile-section profile-saved-records"><header className="profile-saved-header"><div><h2>{section==='basic'?'Personal information':section==='company'?'Company details':'Education'}</h2><p>Saved information</p></div><RecordPencil label="Edit saved information" onClick={()=>setSavedView(false)}/></header>{section==='basic'?<DetailsList rows={[[ 'Full name',user.name ],['Email address',user.email],['Professional headline',candidate.headline],['Location',candidate.location],['About',candidate.about],['Date of birth',candidate.dateOfBirth],['Address',candidate.address],['Career profile sharing',candidate.shareCareerProfile?'Enabled':'Disabled'],['Document sharing',candidate.shareCareerProfile&&candidate.shareDocuments?'Enabled':'Disabled']]}/>:section==='company'?<DetailsList rows={[[ 'Company',companyName ],['Industry',company.industry],['Company size',company.size],['Location',company.location],['Address',company.address],['About',company.description]]}/>:<EducationContent candidate={candidate} expanded onEdit={()=>setSavedView(false)}/>}</div>:editor}</>;
   return <div className="profile-settings-layout setup-wizard">
     <div className="setup-rail"><nav className="profile-settings-nav" aria-label="Setup steps">
       {steps.map(({ id, label, Icon }, index) => <button
@@ -425,16 +432,18 @@ export function ProfileSettings({ children, notifications, appearance, initialSe
   const sections = recruiter ? companySections : [...candidateSections.slice(0, 1), ...careerSections, ...candidateSections.slice(1)];
   const menu = [
     ...sections,
+    ...(!recruiter?[{id:'custom-sections' as const,label:'Custom sections',Icon:Plus},...(ctx.profile?.candidate?.customSections??[]).map(section=>({id:`custom:${section.id}` as const,label:section.title,Icon:customIcons[section.icon]||FileText}))]:[]),
     { id: 'cover', label: 'Cover banner', Icon: ImageIcon } as const,
     ...(notifications ? [{ id: 'notifications', label: 'Notifications', Icon: Bell } as const] : []),
     ...(children ? [{ id: 'interviews', label: 'Interview settings', Icon: Video } as const] : []),
     { id: 'security', label: 'Security', Icon: Shield } as const,
     ...(appearance ? [{ id: 'preferences', label: 'Preferences', Icon: SlidersHorizontal } as const] : []),
   ];
-  const section = selectedSection ?? sections[0].id;
+  const requestedSection = selectedSection ?? sections[0].id;
+  const section = menu.some(item=>item.id===requestedSection)?requestedSection:requestedSection.startsWith('custom:')?'custom-sections':sections[0].id;
   const active = menu.find(item => item.id === section);
-  const profileSection = section === 'cover' || sections.some(item => item.id === section);
-  const editing = profileSection && section !== 'recruiter';
+  const profileSection = section === 'cover' || section==='custom-sections' || section.startsWith('custom:') || sections.some(item => item.id === section);
+  const editing = profileSection;
 
   return <section className="profile-settings">
     <header className="profile-settings-header">
@@ -455,15 +464,12 @@ export function ProfileSettings({ children, notifications, appearance, initialSe
         {ctx.profile && <AccountProfileEditor key={section} section={section}/>}
         {editing && ctx.loading && <p role="status">Loading profile…</p>}
         {editing && ctx.error && <div><p role="alert">{ctx.error}</p><button type="button" className="profile-outline-button" onClick={ctx.reload}>Retry</button></div>}
-        {section === 'recruiter' && <div className="profile-settings-group">
-          <header><h2>Recruiter information</h2><p>Account details associated with your hiring workspace.</p></header>
-          <DetailsList rows={[[ 'Full name', user?.name ], [ 'Account email', user?.email ], [ 'Company', user?.company ], [ 'Role', 'Recruiter' ]]}/>
-        </div>}
+
         {section === 'notifications' && notifications}
         {section === 'security' && <div className="profile-settings-group">
           <header><h2>Security</h2><p>Manage access to your account.</p></header>
           <div className="profile-security-row">
-            <div className="security-method"><Shield size={20} aria-hidden="true"/><div><strong>Sign-in method</strong><p>{accountProvider === 'google' ? (hasPassword ? 'Google and password' : 'Google') : accountProvider === 'github' ? (hasPassword ? 'GitHub and password' : 'GitHub') : 'Email and password'}</p></div></div>
+            <div className="security-method"><Shield size={20} aria-hidden="true"/><div><strong>Sign-in method</strong><p>{[hasPassword?'Email and password':'', user?.googleConnected||accountProvider==='google'?'Google':'',user?.githubConnected||accountProvider==='github'?'GitHub':''].filter(Boolean).join(' · ')||'Account sign-in'}</p></div></div>
             {hasPassword && <Link
               to="/forgot-password"
               state={{ email: user?.email, returnTo: recruiter ? '/company?tab=settings' : '/candidate?tab=settings' }}
@@ -471,7 +477,7 @@ export function ProfileSettings({ children, notifications, appearance, initialSe
             >Reset password</Link>}
           </div>
           {accountProvider === 'google' && !hasPassword && <CreateGooglePasswordForm/>}
-          <GitHubConnectedAccount/>
+          <GitHubConnectedAccount/><GoogleConnectedAccount/>
         </div>}
         {section === 'interviews' && <div className="profile-settings-group">
           <header><h2>Interview settings</h2><p>Choose when interview prompts and responses are read aloud.</p></header>
@@ -497,14 +503,11 @@ function DetailsList({rows}:{rows:readonly (readonly [string,ReactNode])[]}) {
   return <dl className="profile-detail-list">{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||<span className="profile-muted">Not entered</span>}</dd></div>)}</dl>;
 }
 
-function DegreeSummary({title,record,onEdit,expanded=true}:{title:string;record:DegreeRecord;onEdit?:()=>void;expanded?:boolean}) {
+function DegreeSummary({title,record,onEdit}:{title:string;record:DegreeRecord;onEdit?:()=>void}) {
   const status = record.status==='completed'?'Completed':record.status==='pursuing'?'In progress':'Not started';
-  const semesters=[...record.semesters].sort((a,b)=>a.semester-b.semester);
   return <article className="profile-degree-view">
-    <header><div><p className="profile-muted profile-degree-label">{title}</p><h3>{record.name||'Degree not entered'}</h3><p className="profile-muted">{record.institution||'Institution not entered'}</p>{!expanded&&<p className="profile-muted">{status} · {record.completedSemesters} of {record.totalSemesters} semesters</p>}</div><div className="education-result-tail"><div><strong>{formatResult(record.overall)}</strong><small>{expanded?status:'Overall result'}</small></div>{onEdit&&<RecordPencil label={"Edit "+title+" education"} onClick={onEdit}/>}</div></header>
-    {expanded&&<div className="profile-degree-stats"><div><span>Semesters completed</span><strong>{record.completedSemesters} / {record.totalSemesters}</strong></div></div>}
-    {expanded&&record.totalSemesters>0&&<progress className="profile-progress" aria-label={title+' semester completion'} value={Math.min(record.completedSemesters,record.totalSemesters)} max={record.totalSemesters}/>}
-    {expanded&&semesters.length>0&&<div className="profile-semester-ledger"><h4>Semester results</h4><table aria-label={title+' semester results'}><thead><tr><th scope="col">Semester</th><th scope="col">Result</th></tr></thead><tbody>{semesters.map(semester=><tr key={semester.semester}><th scope="row">Semester {semester.semester}</th><td>{formatResult(semester)}</td></tr>)}</tbody></table></div>}
+    <header><div><p className="profile-muted profile-degree-label">{title}</p><h3>{record.name||'Degree not entered'}</h3><p className="profile-muted">{record.institution||'Institution not entered'}</p><p className="profile-muted">{status}</p></div><div className="education-result-tail">{!record.overall.hidden&&record.overall.value!=null&&<div><strong>{formatResult(record.overall)}</strong><small>Overall result</small></div>}{onEdit&&<RecordPencil label={"Edit "+title+" education"} onClick={onEdit}/>}</div></header>
+
   </article>;
 }
 
@@ -512,12 +515,12 @@ function ProfileSavedToast({message,onClose}:{message:string;onClose:()=>void}) 
   return <div className="profile-saved-toast" role="status"><CheckCircle2 size={21} aria-hidden="true"/><span>{message}</span><button type="button" aria-label="Dismiss confirmation" onClick={onClose}><X size={17}/></button></div>;
 }
 
-function EducationContent({candidate:c,expanded=false,onEdit}:{candidate?:CandidateDetails;expanded?:boolean;onEdit:()=>void}) {
+function EducationContent({candidate:c,expanded=false,onEdit,onEditRecord}:{candidate?:CandidateDetails;expanded?:boolean;onEdit:()=>void;onEditRecord?:(id:string)=>void}) {
   const undergraduate:DegreeRecord|undefined=c&&{id:'ug',institution:c.college,name:c.degree,status:c.undergraduateStatus??(c.college||c.degree?'pursuing':'not_started'),totalSemesters:c.undergraduateTotalSemesters??Math.max(8,...c.semesters.map(s=>s.semester)),completedSemesters:c.undergraduateCompletedSemesters??Math.max(0,...c.semesters.map(s=>s.semester)),overall:c.graduation,semesters:c.semesters};
   const degrees=[...(undergraduate&&undergraduate.status!=='not_started'?[{title:'Undergraduate',record:undergraduate}]:[]),...(c?.postgraduate&&c.postgraduate.status!=='not_started'?[{title:'Postgraduate',record:c.postgraduate}]:[]),...(c?.additionalDegrees??[]).filter(d=>d.status!=='not_started').map((record,i)=>({title:'Additional qualification '+(i+1),record}))];
   const schoolRows=[{label:'Class 10',school:c?.school,result:c?.grade10},{label:'Class 12',school:c?.higherSecondarySchool,result:c?.grade12}].filter(row=>expanded||row.school||row.result?.value!=null);
   if(!expanded&&!schoolRows.length&&!degrees.length)return <p className="profile-muted">No education added yet.</p>;
-  return <div className="profile-education-content">{(expanded||schoolRows.length>0)&&<><h3>School education</h3><div className="profile-school-records">{schoolRows.map(({label,school,result})=><article key={label}><div><small>{label}</small><h3>{school||'School not entered'}</h3></div><div className="education-result-tail"><strong className="profile-school-result">{result?formatResult(result):'Not entered'}</strong><RecordPencil label={'Edit '+label} onClick={onEdit}/></div></article>)}</div></>}{(expanded||degrees.length>0)&&<><h3>Higher education</h3>{degrees.length?degrees.map(({title,record})=><DegreeSummary key={record.id} title={title} record={record} expanded={expanded} onEdit={onEdit}/>):<p className="profile-muted">No degrees recorded yet.</p>}</>}</div>;
+  return <div className="profile-education-content">{(expanded||schoolRows.length>0)&&<><h3>School education</h3><div className="profile-school-records">{schoolRows.map(({label,school,result})=><article key={label}><div><small>{label}</small><h3>{school||'School not entered'}</h3></div><div className="education-result-tail">{result&&!result.hidden&&result.value!=null&&<strong className="profile-school-result">{formatResult(result)}</strong>}<RecordPencil label={'Edit '+label} onClick={()=>onEditRecord?onEditRecord(label==='Class 10'?'school10':'school12'):onEdit()}/></div></article>)}</div></>}{(expanded||degrees.length>0)&&<><h3>Higher education</h3>{degrees.length?degrees.map(({title,record})=><DegreeSummary key={record.id} title={title} record={record} onEdit={()=>onEditRecord?onEditRecord(record.id):onEdit()}/>):<p className="profile-muted">No degrees recorded yet.</p>}</>}</div>;
 }
 
 function ProfileCompletion({ candidate, hasResume, hasPhoto, onEdit }: {candidate?:CandidateDetails;hasResume:boolean;hasPhoto:boolean;onEdit:(section:SettingsSection)=>void}) {
@@ -551,8 +554,8 @@ export function ProfileSummary({ onEdit, activity }: {
 }) {
   const {profile,loading,error,reload,preview}=useProfile();
   const {user}=useAuth();
-  const [view, setView] = useState<'overview' | 'experience' | 'education' | 'certifications' | 'links' | 'organization' | 'recruiter'>('overview');
-  const [recordEdit,setRecordEdit]=useState<{section:'experience'|'certifications';id:string}|null>(null);
+  const [view, setView] = useState<`custom:${string}` | 'overview' | 'experience' | 'education' | 'certifications' | 'links' | 'organization' | 'recruiter'>('overview');
+  const [recordEdit,setRecordEdit]=useState<{section:'experience'|'certifications'|'education';id:string}|null>(null);
   const [savedNotice,setSavedNotice]=useState(false);
   useEffect(()=>{if(!savedNotice)return;const t=window.setTimeout(()=>setSavedNotice(false),3500);return()=>window.clearTimeout(t);},[savedNotice]);
   const [media, setMedia] = useState<'cover'|'avatar'|'edit'|null>(null);
@@ -595,8 +598,10 @@ export function ProfileSummary({ onEdit, activity }: {
         {(recruiter ? ([['overview','Overview'],['organization','Organization'],['recruiter','Recruiter information'],['links','Links & socials']] as const) : ([['overview','Overview'],['experience','Work experience'],['education','Education'],['certifications','Certifications'],['links','Links & socials']] as const)).map(([id,label]) =>
           <button key={id} type="button" aria-current={view === id ? 'true' : undefined} onClick={() => setView(id)}>{label}</button>
         )}
+        {!recruiter&&(c?.customSections??[]).map(section=><button key={section.id} type="button" aria-current={view===`custom:${section.id}`?'true':undefined} onClick={()=>setView(`custom:${section.id}`)}><CustomSectionIconView icon={section.icon} size={16}/>{section.title}</button>)}
       </nav>
     </header>
+    {!recruiter&&(c?.customSections??[]).filter(section=>view===`custom:${section.id}`).map(section=><SummaryCard key={section.id} title={section.title} icon={<CustomSectionIconView icon={section.icon}/>} action={<RecordPencil label={'Edit '+section.title} onClick={()=>onEdit(`custom:${section.id}`)}/>}><CustomSectionContent section={section}/></SummaryCard>)}
     {!recruiter && view === 'experience' && <SummaryCard title="Work experience" icon={<Briefcase size={19} aria-hidden="true"/>}
       action={<RecordPencil label="Edit work experience" onClick={()=>onEdit('experience')}/>}>
       <CareerExperience entries={c?.experience} onEdit={id=>setRecordEdit({section:'experience',id})}/>
@@ -605,13 +610,13 @@ export function ProfileSummary({ onEdit, activity }: {
       action={<RecordPencil label="Edit certifications" onClick={()=>onEdit('certifications')}/>}>
       <CareerCertifications entries={c?.certifications} onEdit={id=>setRecordEdit({section:'certifications',id})}/>
     </SummaryCard>}
-    {!recruiter && view==='education' && <SummaryCard title="Education" icon={<GraduationCap size={19} aria-hidden="true"/>} action={<RecordPencil label="Edit education" onClick={()=>onEdit('education')}/>}><EducationContent candidate={c} expanded onEdit={()=>onEdit('education')}/></SummaryCard>}
+    {!recruiter && view==='education' && <SummaryCard title="Education" icon={<GraduationCap size={19} aria-hidden="true"/>} action={<RecordPencil label="Edit education" onClick={()=>onEdit('education')}/>}><EducationContent candidate={c} expanded onEdit={()=>onEdit('education')} onEditRecord={id=>setRecordEdit({section:'education',id})}/></SummaryCard>}
     {view === 'links' && <SummaryCard title="Links &amp; socials" icon={<Link2 size={19} aria-hidden="true"/>} action={<RecordPencil label="Edit links and socials" onClick={()=>onEdit('links')}/>}>
       <ProfileLinksList links={recruiter?{...company?.links,website:company?.website||''}:c?.links} customLinks={recruiter?company?.customLinks:c?.customLinks} company={recruiter}/>
     </SummaryCard>}
     {recruiter && view==='organization' && <><SummaryCard title="Organization details" icon={<Building2 size={19}/>} action={<RecordPencil label="Edit organization details" onClick={()=>onEdit('company')}/>}><DetailsList rows={[[ 'Industry',company?.industry ],[ 'Company size',company?.size ],[ 'Location',company?.location ],[ 'Street address',company?.address ]]}/></SummaryCard><SummaryCard title="About the organization" action={<RecordPencil label="Edit organization description" onClick={()=>onEdit('company')}/>}><p className="profile-about">{company?.description||'No organization description added yet.'}</p></SummaryCard></>}
     {recruiter && view==='recruiter' && <SummaryCard title="Recruiter information" icon={<UserRound size={19}/>} action={<RecordPencil label="View recruiter settings" onClick={()=>onEdit('recruiter')}/>}><DetailsList rows={[[ 'Recruiter',user.name ],[ 'Account email',user.email ],[ 'Company',user.company ]]}/></SummaryCard>}
-    {recordEdit&&<ProfileMediaDialog title={recordEdit.section==='experience'?'Edit work experience':'Edit certification'} onClose={()=>setRecordEdit(null)}><AccountProfileEditor section={recordEdit.section} initialRecordId={recordEdit.id} onSaved={()=>{setRecordEdit(null);setSavedNotice(true);}}/></ProfileMediaDialog>}
+    {recordEdit&&<ProfileMediaDialog title={recordEdit.section==='experience'?'Edit work experience':recordEdit.section==='education'?'Edit education':'Edit certification'} onClose={()=>setRecordEdit(null)}><AccountProfileEditor section={recordEdit.section} initialRecordId={recordEdit.id} onSaved={()=>{setRecordEdit(null);setSavedNotice(true);}}/></ProfileMediaDialog>}
     {savedNotice&&<ProfileSavedToast message="Your profile has been saved." onClose={()=>setSavedNotice(false)}/>}
     {view === 'overview' && activity && <dl className="profile-activity" aria-label="Application activity">
       <div><Briefcase size={21} aria-hidden="true"/><dt>Applications</dt><dd>{activity.applications}</dd></div>
@@ -628,8 +633,8 @@ export function ProfileSummary({ onEdit, activity }: {
             <p className="profile-about">{c?.about || 'Add a short introduction to your profile.'}</p>
           </SummaryCard>
           <SummaryCard title="Work experience" icon={<Briefcase size={19} aria-hidden="true"/>} action={<RecordPencil label="Edit work experience" onClick={()=>onEdit('experience')}/>}><CareerExperience entries={(c?.experience ?? []).slice().sort((a,b)=>b.startMonth.localeCompare(a.startMonth)).slice(0,2)} onEdit={id=>setRecordEdit({section:'experience',id})}/></SummaryCard>
-          <SummaryCard title="Education" icon={<GraduationCap size={19} aria-hidden="true"/>} action={<RecordPencil label="Edit education" onClick={()=>onEdit('education')}/>}><EducationContent candidate={c} onEdit={()=>onEdit('education')}/></SummaryCard>
-          <SummaryCard title="Certifications" icon={<BadgeCheck size={19} aria-hidden="true"/>} action={<RecordPencil label="Edit certifications" onClick={()=>onEdit('certifications')}/>}><CareerCertifications entries={(c?.certifications ?? []).slice(0,2)} onEdit={id=>setRecordEdit({section:'certifications',id})}/></SummaryCard></>}
+          <SummaryCard title="Education" icon={<GraduationCap size={19} aria-hidden="true"/>} action={<RecordPencil label="Edit education" onClick={()=>onEdit('education')}/>}><EducationContent candidate={c} onEdit={()=>onEdit('education')} onEditRecord={id=>setRecordEdit({section:'education',id})}/></SummaryCard>
+          <SummaryCard title="Certifications" icon={<BadgeCheck size={19} aria-hidden="true"/>} action={<RecordPencil label="Edit certifications" onClick={()=>onEdit('certifications')}/>}><CareerCertifications entries={(c?.certifications ?? []).slice(0,2)} onEdit={id=>setRecordEdit({section:'certifications',id})}/></SummaryCard>{(c?.customSections??[]).map(section=><SummaryCard key={section.id} title={section.title} icon={<CustomSectionIconView icon={section.icon}/>} action={<RecordPencil label={'Edit '+section.title} onClick={()=>onEdit(`custom:${section.id}`)}/>}><CustomSectionContent section={section}/></SummaryCard>)}</>}
       </div>
       <aside className="profile-overview-aside" aria-label="Account identity">
         {profile && <SummaryCard title="Links &amp; socials" icon={<Link2 size={19}/>} action={<RecordPencil label="Edit links and socials" onClick={()=>onEdit('links')}/>}><ProfileLinksList links={recruiter?{...company?.links,website:company?.website||''}:c?.links} customLinks={recruiter?company?.customLinks:c?.customLinks} company={recruiter}/></SummaryCard>}

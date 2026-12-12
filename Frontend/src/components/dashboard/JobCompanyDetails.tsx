@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {Building2,ChevronRight,Info,Link2} from 'lucide-react';
+import {Building2,Info,Link2} from 'lucide-react';
 import {fetchJobCompany,fetchJobCompanyLogo,type JobCompanyProfile} from '../../api/client';
 import type {InterviewTemplate} from '../../types/domain';
 import {ProfileLinksList} from '../profile/ProfileLinks';
@@ -46,5 +46,5 @@ export function JobCompanyPanel({company}:{company:CompanyData}) {
 // Retain the original public component contract for existing callers.
 export function JobCompanyDetails({job,token,preview}:{job:InterviewTemplate;token:string;preview:boolean}){
  const company=useJobCompany(job.id,token,preview);const [expanded,setExpanded]=useState(false);
- return <div className="job-company-profile"><button type="button" className="job-company-toggle" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}><JobCompanyLogo logo={company.logo} name={company.data?.name}/><span><strong>{company.data?.name||'Hiring organization'}</strong><small>View company profile</small></span><ChevronRight size={18}/></button>{expanded&&<JobCompanyPanel company={company}/>}</div>;
+ return <div className="job-company-profile"><button type="button" className="job-company-toggle" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}><JobCompanyLogo logo={company.logo} name={company.data?.name}/><span><strong>{company.data?.name||'Hiring organization'}</strong><small>View company profile</small></span></button>{expanded&&<JobCompanyPanel company={company}/>}</div>;
 }

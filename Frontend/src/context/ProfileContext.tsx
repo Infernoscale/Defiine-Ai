@@ -9,7 +9,7 @@ type ProfileState = { identity: string; profile: AccountProfile | null; loading:
 interface ProfileContextValue {
   profile: AccountProfile | null; loading: boolean; error: string | null;
   preview: boolean; deferred: boolean; defer: () => void; reload: () => void;
-  save: (candidate: CandidateDetails | undefined, complete: boolean, company?:CompanyDetails) => Promise<void>;
+  save: (candidate: CandidateDetails | undefined, complete: boolean, company?:CompanyDetails, identity?:{recruiterName?:string;companyName?:string}) => Promise<void>;
   upload: (kind: ProfileFileKind, file: File) => Promise<void>;
   remove: (kind: ProfileFileKind) => Promise<void>;
   file: (kind: ProfileFileKind) => Promise<Blob | null>;
@@ -20,8 +20,10 @@ const message = (err: unknown) => err instanceof Error ? err.message : 'Unable t
 const previewKey = (identity: string) => 'defineai_preview_profile_v2:' + identity;
 
 export function ProfileProvider({children}: {children: ReactNode}) {
-  const {user, token, isAuthLoading} = useAuth();
+  const {user, token, isAuthLoading,refreshSession} = useAuth();
   const identity = user && token ? user.id + ':' + user.role : '';
+  const role=user?.role;
+  const verificationPending=user?.verificationPending;
   const preview = PREVIEW && (token === 'preview-recruiter' || token === 'preview-candidate');
   const active = useRef(identity);
   active.current = identity;
@@ -34,7 +36,7 @@ export function ProfileProvider({children}: {children: ReactNode}) {
   const error = state.identity === identity ? state.error : null;
 
   useEffect(() => {
-    if (!identity || !user || !token || isAuthLoading || user.verificationPending) {
+    if (!identity || !role || !token || isAuthLoading || verificationPending) {
       setState({identity:'',profile:null,loading:false,error:null});
       if(!isAuthLoading){setDeferredIdentity('');sessionStorage.removeItem('defineai_profile_deferred');}
       previewFiles.current.clear();
@@ -43,11 +45,11 @@ export function ProfileProvider({children}: {children: ReactNode}) {
     let cancelled = false;
     setState({identity,profile:null,loading:true,error:null});
     if (preview) {
-      let data = emptyProfile(user.role);
+      let data = emptyProfile(role);
       try {
         if (token === 'preview-candidate' && data.candidate) data.candidate = { ...data.candidate, ...sampleCareer, shareCareerProfile: true };
         const raw = sessionStorage.getItem(previewKey(identity));
-        if (raw) { const saved = JSON.parse(raw) as AccountProfile; if (saved.role === user.role) data = saved; }
+        if (raw) { const saved = JSON.parse(raw) as AccountProfile; if (saved.role === role) data = saved; }
       } catch { /* optional demo persistence */ }
       setState({identity,profile:data,loading:false,error:null});
     } else {
@@ -58,7 +60,7 @@ export function ProfileProvider({children}: {children: ReactNode}) {
       });
     }
     return () => { cancelled = true; };
-  }, [identity, user, token, preview, isAuthLoading, revision]);
+  }, [identity, role, verificationPending, token, preview, isAuthLoading, revision]);
 
   const apply = (next: AccountProfile) => {
     if (active.current !== identity) return;
@@ -67,12 +69,15 @@ export function ProfileProvider({children}: {children: ReactNode}) {
     }
     setState({identity,profile:next,loading:false,error:null});
   };
-  const save = async (candidate: CandidateDetails | undefined, complete: boolean, company?:CompanyDetails) => {
+  const save = async (candidate: CandidateDetails | undefined, complete: boolean, company?:CompanyDetails, accountIdentity?:{recruiterName?:string;companyName?:string}) => {
     if (!token || !current) throw new Error('Profile is not ready.');
     if (preview) {
       if (complete && !(current.role === 'candidate' ? current.resume : current.logo)) throw new Error('Upload the required file to complete setup.');
-      apply({...current, candidate, company, completed: current.completed || complete, updatedAt:new Date().toISOString()});
-    } else apply((await saveAccountProfile(token,candidate,complete,company)).profile);
+      apply({...current, candidate: candidate??current.candidate, company: company??current.company, completed: current.completed || complete, updatedAt:new Date().toISOString()});
+    } else {
+      apply((await saveAccountProfile(token,candidate,complete,company,accountIdentity)).profile);
+      if(accountIdentity) await refreshSession();
+    }
   };
   const upload = async (kind: ProfileFileKind, file: File) => {
     if (!current || !token || (kind === 'cover' ? !['candidate','recruiter'].includes(current.role) : kind === 'logo' ? current.role !== 'recruiter' : current.role !== 'candidate')) throw new Error('Incorrect account role.');

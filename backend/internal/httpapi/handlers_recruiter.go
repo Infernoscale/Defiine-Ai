@@ -336,18 +336,7 @@ func (s *Server) handleRecruiterCareerProfile(w http.ResponseWriter, r *http.Req
 		profileError(w, err)
 		return
 	}
-	var shared *models.SharedCareerProfile
-	if details := account.Candidate; details != nil && details.ShareCareerProfile {
-		shared = &models.SharedCareerProfile{CareerProfile: details.CareerProfile, College: details.College, Degree: details.Degree}
-		if details.ShareDocuments {
-			shared.Photo=account.Photo
-			shared.Resume=account.Resume
-		}
-		if details.ShareLinks {
-			shared.Links = details.Links
-			shared.CustomLinks = details.CustomLinks
-		}
-	}
+	shared := account.SharedCareer()
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"profile": shared})
 }
@@ -363,7 +352,7 @@ func (s *Server) handleRecruiterSharedFile(w http.ResponseWriter,r *http.Request
 	if err!=nil {profileError(w,err);return}
 	defer file.Close()
 	mode:="attachment"
-	if kind=="photo" {mode="inline"}
+	if kind=="photo" || kind=="cover" {mode="inline"}
 	w.Header().Set("Content-Type",meta.ContentType)
 	w.Header().Set("Content-Disposition",mime.FormatMediaType(mode,map[string]string{"filename":meta.Name}))
 	w.Header().Set("X-Content-Type-Options","nosniff")

@@ -1,3 +1,4 @@
+import { SharedProfileIdentity } from "./SharedProfileIdentity";
 import type {ApplicationEmailDelivery} from '../../api/client';
 import { fetchRecruiterCareerProfile } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -10,7 +11,6 @@ import {RecruiterSessionControls} from './RecruiterSessionControls';
 import './candidate-review.css';
 import {ApplicationJourney} from '../dashboard/ApplicationJourney';
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
 import {
   CheckCircle2,
   ClipboardCheck,
@@ -18,8 +18,6 @@ import {
   Save,
   ShieldCheck,
   Sparkles,
-  ThumbsDown,
-  TrendingUp,
   X,
 } from 'lucide-react';
 import type {
@@ -33,13 +31,12 @@ import { speakText, stopAllSpeech } from '../../utils/tts';
 import {
   AudioPreviewButton,
   GradientButton,
-  StatusPill,
   WaveformVisualizer,
 } from '../layout/BrandPrimitives';
 
 interface CandidateScorecardDrawerProps {
   candidate: CandidateRecord | null;
-  presentation?: 'drawer'|'inline'|'full';
+  initialTab?: 'profile'|'history';
   voiceSettings: VoiceSettings;
   onClose: () => void;
   onUpdateStatus: (candidateId: string, status: CandidateStatus) => Promise<ApplicationEmailDelivery>;
@@ -87,7 +84,7 @@ export function CandidateScorecardDrawer({
   applications,
   onSelectApplication,
   returnFocusRef,
-  presentation='drawer',
+  initialTab='profile',
 }: CandidateScorecardDrawerProps) {
   const { token } = useAuth();
   const candidateId = candidate?.id;
@@ -104,7 +101,8 @@ export function CandidateScorecardDrawer({
           if (!details) profile = sampleCareer;
           else if (details.shareCareerProfile) {
             const { headline, about, location, experience, certifications, college, degree } = details;
-            profile = { headline, about, location, experience, certifications, college, degree, ...(details.shareLinks?{links:details.links,customLinks:details.customLinks}:{}) };
+            const education=[{id:'school10',title:'Class 10',institution:details.school,result:details.grade10},{id:'school12',title:'Class 12',institution:details.higherSecondarySchool,result:details.grade12},{id:'ug',title:details.degree||'Undergraduate',institution:details.college,result:details.graduation,status:details.undergraduateStatus},...[...(details.postgraduate?[details.postgraduate]:[]),...(details.additionalDegrees??[])].filter(d=>d.status!=='not_started').map(d=>({id:d.id,title:d.name||'Degree',institution:d.institution,result:d.overall,status:d.status}))].filter(r=>r.institution||(!r.result?.hidden&&r.result?.value!=null)).map(r=>({...r,result:r.result?.hidden?undefined:r.result}));
+            profile = { headline, about, location, experience, certifications, college, degree, education,customSections:details.customSections?.filter(section=>!section.private), ...(details.shareLinks?{links:details.links,customLinks:details.customLinks}:{}) };
           }
         } catch { /* a broken preview record does not affect the scorecard */ }
       }
@@ -118,8 +116,8 @@ export function CandidateScorecardDrawer({
     return () => controller.abort();
   }, [candidateId, candidateEmail, token]);
   const currentCareer = career?.id === candidateId ? career : undefined;
-  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
-  const wasOpenRef = useRef(false);
+  const dialogRef=useRef<HTMLDialogElement>(null);
+  const isOpen=Boolean(candidate);
   const isMountedRef = useRef(true);
   const playbackRunIdRef = useRef(0);
 
@@ -154,7 +152,7 @@ export function CandidateScorecardDrawer({
     if (candidate) {
       setNotesDraft(candidate.recruiterNotes);
       setNotesSavedBanner(false);
-      setNotesError('');setNotesBusy(false);setDecisionError('');setDecisionNotice('');setTab('profile');
+      setNotesError('');setNotesBusy(false);setDecisionError('');setDecisionNotice('');setTab(initialTab);
     }
     // Stop any turn audio when switching candidate or closing drawer
     playbackRunIdRef.current += 1;
@@ -162,48 +160,14 @@ export function CandidateScorecardDrawer({
     setPlayingTurnId(null);
     setPlaybackPhase(null);
     setPlaybackProgress(0);
-  }, [candidate?.id]);
+  }, [candidate?.id,initialTab]);
 
-  // Accessible focus management & Escape key handling
-  useEffect(() => {
-    if (candidate) {
-      wasOpenRef.current = true;
-      const focusTimer = setTimeout(() => {
-        closeBtnRef.current?.focus();
-      }, 20);
-
-      const handleKeyDown = (event: KeyboardEvent) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          onClose();
-        } else if (event.key === 'Tab' && presentation==='drawer') {
-          const panel = closeBtnRef.current?.closest('[role="dialog"]');
-          const controls = panel?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],textarea,input,select');
-          if (!controls?.length) return;
-          const first = controls[0], last = controls[controls.length-1];
-          if (document.activeElement === (event.shiftKey ? first : last)) {
-            event.preventDefault();
-            (event.shiftKey ? last : first).focus();
-          }
-        }
-      };
-      window.addEventListener('keydown', handleKeyDown);
-      return () => {
-        clearTimeout(focusTimer);
-        window.removeEventListener('keydown', handleKeyDown);
-      };
-    } else if (wasOpenRef.current) {
-      wasOpenRef.current = false;
-      stopAllSpeech();
-      setPlayingTurnId(null);
-      setPlaybackPhase(null);
-      setPlaybackProgress(0);
-      const target = returnFocusRef.current;
-      if (target && typeof target.focus === 'function') {
-        setTimeout(() => target.focus(), 10);
-      }
-    }
-  }, [candidate, onClose, returnFocusRef, presentation]);
+  // Native modal provides keyboard focus containment and restores focus on close.
+  useEffect(()=>{
+    if(!isOpen)return;
+    const node=dialogRef.current;node?.showModal();
+    return()=>{node?.close();const trigger=returnFocusRef.current;if(trigger?.isConnected)trigger.focus();};
+  },[isOpen,returnFocusRef]);
 
   const handleStopTurnAudio = () => {
     playbackRunIdRef.current += 1;
@@ -299,108 +263,13 @@ export function CandidateScorecardDrawer({
 
   const related = candidate ? applications.filter(a=>candidate.applicantId ? a.applicantId===candidate.applicantId : a.id===candidate.id || (token==='preview-recruiter' && a.email.toLowerCase()===candidate.email.toLowerCase())) : [];
   const selectTab=(next:typeof tab)=>{handleStopTurnAudio();setTab(next);bodyRef.current?.scrollTo?.({top:0});};
+  if(!candidate)return null;
   return (
-    <AnimatePresence>
-      {candidate && (
-        <div className={presentation==='drawer'?'candidate-detail fixed inset-0 z-50 flex justify-end':'candidate-detail candidate-review-in-page'} data-presentation={presentation}>
-          {presentation==='drawer'&&<motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}
-            onClick={handleCloseDrawer} aria-hidden="true" className="fixed inset-0 bg-[#281a1c]/45 backdrop-blur-xs" />}
-          <motion.div
-            role={presentation==='drawer'?'dialog':'region'} aria-modal={presentation==='drawer'?true:undefined}
-            aria-labelledby="scorecard-drawer-title"
-            initial={presentation==='drawer'?{x:'100%'}:{opacity:0}} animate={{x:0,opacity:1}} exit={presentation==='drawer'?{x:'100%'}:{opacity:0}}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            className={presentation==='drawer'?'relative z-10 flex h-full w-full max-w-2xl flex-col bg-[#f8f2f0] shadow-2xl border-l border-[#c5a09b]/45':'candidate-review-in-page-panel flex flex-col w-full min-w-0'}
-          >
-            {/* Sticky Drawer Header */}
-            <div className="relative overflow-hidden border-b border-[#c5a09b]/35 bg-white px-5 py-5 sm:px-6">
-              <div className="flex items-start justify-between gap-4 pt-0.5">
-                <div className="flex items-start gap-4 min-w-0"><RecordAvatar name={candidate.name} applicationId={candidate.id}/>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2
-                        id="scorecard-drawer-title"
-                        className="font-display text-xl font-bold tracking-tight text-[#281a1c] truncate"
-                      >
-                        {candidate.name}
-                      </h2>
-                      <StatusPill status={candidate.status} />
-                      {candidate.isNewSubmission && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#d1876d]/40 border border-[#d1876d] px-2.5 py-0.5 font-sans text-[10px] font-bold text-[#281a1c]">
-                          New AI Interview
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 text-sm font-medium text-[#514042]">
-                      {candidate.roleTitle}
-                    </p>
-                    <p className="font-sans text-[11px] text-[#705b5d]">
-                      <a className="break-all hover:underline" href={`mailto:${candidate.email}`}>{candidate.email}</a>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 shrink-0">
-                  <button
-                    ref={closeBtnRef}
-                    type="button"
-                    onClick={handleCloseDrawer}
-                    aria-label="Close candidate scorecard drawer"
-                    className="rounded-full border border-[#c5a09b]/45 bg-white p-2 text-[#281a1c] hover:bg-[#eee5e2] transition-colors cursor-pointer"
-                  >
-                    <X className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Quick Decision Actions */}
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#eee5e2]">
-                <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.12em] text-[#705b5d]">
-                  Pipeline Decision
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" className="profile-text-button" disabled={decisionBusy} onClick={()=>void decide('Screening passed')}>Pass screening</button>
-                  <button type="button" className="profile-text-button" disabled={decisionBusy} onClick={()=>void decide('Hired')}>Mark hired</button>
-                  <GradientButton disabled={decisionBusy}
-                    size="sm"
-                    variant={
-                      candidate.status === 'Shortlisted'
-                        ? 'orchid'
-                        : 'secondary'
-                    }
-                    onClick={() =>
-                      void decide('Shortlisted')
-                    }
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Shortlist
-                  </GradientButton>
-                  <button
-                    type="button"
-                    disabled={decisionBusy} onClick={() => void decide('Advanced')}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer border ${
-                      candidate.status === 'Advanced'
-                        ? 'bg-[#281a1c] text-white border-[#281a1c] shadow-xs'
-                        : 'bg-white text-[#281a1c] border-[#281a1c]/35 hover:bg-[#eee5e2]'
-                    }`}
-                  >
-                    <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
-                    Advance
-                  </button>
-                  <GradientButton
-                    size="sm"
-                    variant={
-                      candidate.status === 'Rejected' ? 'primary' : 'secondary'
-                    }
-                    disabled={decisionBusy} onClick={() => void decide('Rejected')}
-                  >
-                    <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    Reject
-                  </GradientButton>
-                </div>
-              </div>
-            </div>
+    <dialog ref={dialogRef} className="candidate-detail candidate-profile-modal" aria-labelledby="scorecard-drawer-title" onCancel={e=>{e.preventDefault();if(!decisionBusy&&!notesBusy)handleCloseDrawer();}} onClick={e=>{if(e.target===e.currentTarget&&!decisionBusy&&!notesBusy)handleCloseDrawer();}}>
+      <div className="candidate-profile-modal-panel">
+            <header className="candidate-profile-modal-header">
+              <div className="candidate-profile-modal-title"><div><h2 id="scorecard-drawer-title">Candidate review</h2>{tab!=='profile'&&<div className="candidate-review-compact-identity"><RecordAvatar name={candidate.name} applicationId={candidate.id}/><div><strong>{candidate.name}</strong><p>{candidate.roleTitle}</p></div><span className="candidate-plain-status" data-status={candidate.status}>{candidate.status}</span></div>}</div><button type="button" onClick={handleCloseDrawer} aria-label="Close candidate scorecard drawer" disabled={decisionBusy||notesBusy} className="profile-media-close"><X size={21}/></button></div>
+            </header>
 
             {decisionError&&<p role="alert" className="profile-error px-5">{decisionError}</p>}
 {decisionNotice&&<p role="status" className="px-5">{decisionNotice}</p>}
@@ -410,21 +279,21 @@ export function CandidateScorecardDrawer({
             {/* Scrollable Body */}
             <div ref={bodyRef} className="candidate-review-body flex-1 min-h-0 overflow-y-auto px-5 py-5 sm:px-6 space-y-5">
               {tab==='profile' && <>
+              <SharedProfileIdentity candidate={candidate} profile={currentCareer?.profile}/>
+              <div className="shared-profile-contact"><a href={`mailto:${candidate.email}`}>{candidate.email}</a><span>{candidate.roleTitle}</span></div>
+              {!currentCareer ? <p role="status" className="career-empty">Loading profile…</p>
+                : currentCareer.error ? <p className="career-empty">Professional profile is temporarily unavailable.</p>
+                : currentCareer.profile ? <SharedCareerDetails key={candidate.id} profile={currentCareer.profile} resume={currentCareer.profile.resume?<SharedCandidateResume key={candidate.id+':'+currentCareer.profile.resume.updatedAt} applicationId={candidate.id} file={currentCareer.profile.resume}/>:undefined}/>
+                : <p className="career-empty">No professional profile was shared for this application.</p>}
+              <h3 className="font-semibold text-base">Application activity</h3>
               <dl className="candidate-review-metrics">
                 <div><dt>Applications</dt><dd>{related.length}</dd></div>
                 <div><dt>Completed interviews</dt><dd>{related.reduce((n,a)=>n+(a.previousRounds?.length||0)+Number(Boolean(a.interviewedAt)),0)}</dd></div>
                 <div><dt>Upcoming</dt><dd>{related.filter(a=>a.interviewSchedule&&!a.interviewedAt&&!a.interviewTerminatedAt&&a.status!=='Rejected'&&a.status!=='Hired'&&Date.parse(a.interviewSchedule.startsAt)>Date.now()).length}</dd></div>
               </dl>
-              <section className="career-review-panel">
-                <h3>Professional profile</h3>
-                {!currentCareer ? <p role="status" className="career-empty">Loading profile…</p>
-                  : currentCareer.error ? <p className="career-empty">Professional profile is temporarily unavailable.</p>
-                  : currentCareer.profile ? <><SharedCareerDetails profile={currentCareer.profile}/>{currentCareer.profile.resume&&<SharedCandidateResume key={candidate.id+':'+currentCareer.profile.resume.updatedAt} applicationId={candidate.id} file={currentCareer.profile.resume}/>}</>
-                  : <p className="career-empty">No professional profile was shared for this application.</p>}
-              </section>
               </>}
               {tab==='applications' && <section className="career-review-panel"><h3>Applications with your hiring team</h3>
-                <div className="candidate-review-history">{related.map(a=><button type="button" key={a.id} aria-current={a.id===candidate.id?'true':undefined} onClick={()=>onSelectApplication(a.id)}><span><strong>{a.roleTitle}</strong><small>Applied {new Date(a.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</small></span><StatusPill status={a.status}/></button>)}</div>
+                <div className="candidate-review-history">{related.map(a=><button type="button" key={a.id} aria-current={a.id===candidate.id?'true':undefined} onClick={()=>onSelectApplication(a.id)}><span><strong>{a.roleTitle}</strong><small>Applied {new Date(a.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</small></span><span className="candidate-plain-status" data-status={a.status}>{a.status}</span></button>)}</div>
                 <dl className="candidate-review-dates"><div><dt>Applied</dt><dd>{new Date(candidate.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</dd></div><div><dt>Current status</dt><dd>{candidate.status}</dd></div></dl>
                 <ApplicationJourney record={candidate}/>
               </section>}
@@ -722,9 +591,16 @@ export function CandidateScorecardDrawer({
                 </div>
               </div>}
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+              {/* Quick Decision Actions */}
+              <div className="candidate-decision-footer">
+                <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.12em] text-[#705b5d]">
+                  Pipeline Decision
+                </span>
+                <div className="candidate-decision-actions">
+                  {(['Screening passed','Hired','Shortlisted','Advanced','Rejected'] as const).map((status,index)=><button key={status} type="button" className="candidate-decision-button" aria-pressed={candidate.status===status} disabled={decisionBusy} onClick={()=>void decide(status)}>{['Pass screening','Mark hired','Shortlist','Advance','Reject'][index]}</button>)}
+                </div>
+              </div>
+      </div>
+    </dialog>
   );
 }

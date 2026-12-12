@@ -4,6 +4,7 @@ package models
 type AcademicResult struct {
 	Value *float64 `json:"value"`
 	Unit  string   `json:"unit"`
+ Hidden bool `json:"hidden,omitempty"`
 }
 
 type SemesterResult struct {
@@ -38,7 +39,27 @@ type Certification struct {
 	URL         string `json:"url,omitempty"`
 }
 
+type CustomProfileEntry struct {
+ ID string `json:"id"`
+ Title string `json:"title"`
+ Description string `json:"description,omitempty"`
+}
+type CustomProfileSection struct {
+ ID string `json:"id"`
+ Title string `json:"title"`
+ Icon string `json:"icon"`
+ Private bool `json:"private,omitempty"`
+ Entries []CustomProfileEntry `json:"entries"`
+}
+type SharedEducationRecord struct {
+ ID string `json:"id"`
+ Title string `json:"title"`
+ Institution string `json:"institution,omitempty"`
+ Status string `json:"status,omitempty"`
+ Result *AcademicResult `json:"result,omitempty"`
+}
 type CareerProfile struct {
+ CustomSections []CustomProfileSection `json:"customSections,omitempty"`
 	Headline       string           `json:"headline,omitempty"`
 	About          string           `json:"about,omitempty"`
 	Location       string           `json:"location,omitempty"`
@@ -52,6 +73,8 @@ type ProfileLink struct {
 }
 
 type SharedCareerProfile struct {
+ Cover *ProfileFile `json:"cover,omitempty"`
+ Education []SharedEducationRecord `json:"education,omitempty"`
 	Photo *ProfileFile `json:"photo,omitempty"`
 	Resume *ProfileFile `json:"resume,omitempty"`
 	CareerProfile

@@ -1,3 +1,4 @@
+import { GoogleLinkCallback, hasPendingGoogleLink } from "./components/profile/GoogleConnectedAccount";
 import { GitHubLinkCallback, hasPendingGitHubLink } from './components/profile/GitHubConnectedAccount';
 import { PolicyPage } from './pages/PolicyPage';
 import { editorialAssets } from './assets/editorialAssets';
@@ -219,6 +220,7 @@ export default function App() {
   const workspaceRoute=pathname==='/company'||pathname==='/candidate'||pathname.startsWith('/candidate/interview/');
   if(isAuthLoading&&!authUtility)return <main className="min-h-screen grid place-items-center" role="status">Restoring your session…</main>;
   if(sessionError&&!authUtility)return <main className="min-h-screen grid place-items-center"><div className="profile-section max-w-md"><h1>Session unavailable</h1><p role="alert">{sessionError}</p><button className="hero-cta hero-cta-primary" onClick={retrySession}>Retry connection</button><button className="profile-outline-button" onClick={()=>void logout()}>Sign out</button></div></main>;
+  if(pathname==='/signup'&&hasPendingGoogleLink(location.search))return <GoogleLinkCallback/>;
   if(pathname==='/signup'&&hasPendingGitHubLink(location.search))return <GitHubLinkCallback/>;
   if(isAuthenticated&&user?.verificationPending&&!verificationRoute&&!authUtility)return <Navigate to="/verify-email" replace/>;
   if(isAuthenticated&&user&&!workspaceRoute&&!authUtility&&!verificationRoute)return <Navigate to={user.role==='recruiter'?'/company':'/candidate'} replace/>;

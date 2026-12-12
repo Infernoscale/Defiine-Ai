@@ -1,5 +1,7 @@
-import { Plus, Pencil } from 'lucide-react';
-import { useState } from 'react';
+import { CustomSectionContent, CustomSectionIconView } from "./CustomProfileSections";
+import { formatResult } from "../../types/profile";
+import { Plus, Pencil, GraduationCap, UserRound, Briefcase, Award, Link2, FileText } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import type { Certification, SharedCareerProfile, WorkExperience } from '../../types/profile';
 import './career-profile.css';
 import { ProfileLinksList } from './ProfileLinks';
@@ -26,9 +28,9 @@ export function CareerExperience({ entries = [], onEdit }: { entries?: WorkExper
   if (!entries.length) return <p className="career-empty">No work experience added yet.</p>;
   const sorted = [...entries].sort((a, b) => b.startMonth.localeCompare(a.startMonth));
   return <ul className="career-entries">{sorted.map(entry => <li key={entry.id}>
-    <div className="career-record-copy"><h3>{entry.title}</h3><p>{entry.company}</p>
+    <div className="career-record-copy career-record-with-icon"><Briefcase size={16} aria-hidden="true"/><div><h3>{entry.title}</h3><p>{entry.company}</p>
       {entry.description && <p className="career-entry-description">{entry.description}</p>}
-    </div>
+    </div></div>
     <div className="career-record-tail"><span className="career-entry-meta">{monthLabel(entry.startMonth)} – {monthLabel(entry.endMonth) || 'Present'}</span>{onEdit && <RecordPencil label={'Edit '+entry.title} onClick={()=>onEdit(entry.id)}/>}</div>
   </li>)}</ul>;
 }
@@ -38,29 +40,25 @@ export function CareerCertifications({ entries = [], onEdit }: { entries?: Certi
   return <ul className="career-entries">{entries.map(entry => {
     const href = credentialURL(entry.url);
     return <li key={entry.id}>
-      <div className="career-record-copy"><h3>{entry.name}</h3><p>{entry.issuer}</p>
+      <div className="career-record-copy career-record-with-icon"><Award size={16} aria-hidden="true"/><div><h3>{entry.name}</h3><p>{entry.issuer}</p>
         {href && <a className="career-link" href={href} target="_blank" rel="noopener noreferrer">View credential</a>}
-      </div>
+      </div></div>
       <div className="career-record-tail">{entry.issuedMonth && <span className="career-entry-meta">Issued {monthLabel(entry.issuedMonth)}</span>}{onEdit && <RecordPencil label={'Edit '+entry.name} onClick={()=>onEdit(entry.id)}/>}</div>
     </li>;
   })}</ul>;
 }
 
-export function SharedCareerDetails({ profile }: { profile: SharedCareerProfile }) {
-  return <div className="shared-career-details"><div className="shared-career-main">
-    {(profile.headline || profile.location || profile.about) && <section>
-      <h4>About</h4>
-      {profile.headline && <p className="career-shared-headline">{profile.headline}</p>}
-      {profile.location && <p className="career-entry-meta">{profile.location}</p>}
-      {profile.about && <p className="career-entry-description">{profile.about}</p>}
-    </section>}
-    <section><h4>Work experience</h4><CareerExperience entries={profile.experience}/></section>
-    {(profile.college || profile.degree) && <section><h4>Education</h4>
-      <div className="career-education"><div><strong>{profile.degree}</strong><p>{profile.college}</p></div></div>
-    </section>}
-    <section><h4>Certifications</h4><CareerCertifications entries={profile.certifications}/></section>
-    </div>
-    {(profile.links || profile.customLinks?.length) && <section className="shared-career-links"><h4>Links &amp; socials</h4><ProfileLinksList links={profile.links} customLinks={profile.customLinks}/></section>}
+export function SharedCareerDetails({ profile, resume }: { profile: SharedCareerProfile; resume?:ReactNode }) {
+  const [view,setView]=useState<'overview'|'experience'|'education'|'certifications'|'links'|'resume'|`custom:${string}`>('overview');
+  const sections=(profile.customSections??[]).filter(section=>!section.private);
+  const hasLinks=Boolean(profile.links||profile.customLinks?.length);
+  const education=<section><h4><GraduationCap size={17}/> Education</h4>{profile.education?.length?<div className="shared-education-rows">{profile.education.map(record=><article key={record.id}><div className="career-record-copy"><h5>{record.title}</h5><p>{record.institution}</p>{record.status&&<small className="career-entry-meta">{record.status==='completed'?'Completed':record.status==='pursuing'?'In progress':record.status}</small>}</div>{record.result&&!record.result.hidden&&record.result.value!=null&&<span className="career-entry-meta">{formatResult(record.result)}</span>}</article>)}</div>:profile.college||profile.degree?<div className="career-education"><div><strong>{profile.degree}</strong><p>{profile.college}</p></div></div>:<p className="career-empty">No education shared.</p>}</section>;
+  const experience=<section><h4><Briefcase size={17}/> Work experience</h4><CareerExperience entries={profile.experience}/></section>;
+  const certifications=<section><h4><Award size={17}/> Certifications</h4><CareerCertifications entries={profile.certifications}/></section>;
+  const links=<section className="shared-career-links"><h4><Link2 size={17}/> Links &amp; socials</h4>{hasLinks?<ProfileLinksList links={profile.links} customLinks={profile.customLinks}/>:<p className="career-empty">No links shared by this candidate.</p>}</section>;
+  const custom=(section:typeof sections[number])=><section key={section.id}><h4><CustomSectionIconView icon={section.icon} size={17}/>{section.title}</h4><CustomSectionContent section={section}/></section>;
+  return <div className="shared-career-details"><nav className="career-profile-tabs shared-profile-tabs" aria-label="Shared profile sections">{([['overview','Overview',UserRound],['experience','Work experience',Briefcase],['education','Education',GraduationCap],['certifications','Certifications',Award],['links','Links & socials',Link2],...(resume?[['resume','Résumé',FileText] as const]:[])] as const).map(([id,label,Icon])=><button type="button" key={id} aria-current={view===id?'true':undefined} onClick={()=>setView(id)}><Icon size={15}/>{label}</button>)}{sections.map(section=><button type="button" key={section.id} aria-current={view===`custom:${section.id}`?'true':undefined} onClick={()=>setView(`custom:${section.id}`)}><CustomSectionIconView icon={section.icon} size={15}/>{section.title}</button>)}</nav>
+  {view==='overview'?<div className="shared-profile-columns" data-aside={Boolean(links||resume)}><div className="shared-career-main"><section><h4><UserRound size={17}/> About</h4><p className="career-entry-description">{profile.about||profile.headline||'No introduction shared.'}</p></section>{experience}{education}{certifications}{sections.map(custom)}</div>{(links||resume)&&<aside className="shared-career-aside">{resume}{links}</aside>}</div>:<div className="shared-career-main">{view==='experience'?experience:view==='education'?education:view==='certifications'?certifications:view==='links'?links:view==='resume'?resume:sections.filter(section=>view===`custom:${section.id}`).map(custom)}</div>}
   </div>;
 }
 

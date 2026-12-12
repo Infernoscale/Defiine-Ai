@@ -197,7 +197,7 @@ func TestGoogleOAuthStartAndCallback(t *testing.T) {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"name":"Priya Sharma","email":"priya.sharma@gmail.com","email_verified":true}`))
+			_, _ = w.Write([]byte(`{"name":"Priya Sharma","email":"priya.sharma@gmail.com","email_verified":true,"sub":"google-test-priya"}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}

@@ -366,10 +366,10 @@ func (s *Service) Open(ctx context.Context, u models.User, kind string) (models.
 	return s.openFile(ctx,u,kind,false)
 }
 
-// OpenShared reads only photo and résumé when the candidate explicitly permits
+// OpenShared reads only photo, cover and résumé when the candidate explicitly permits
 // sharing documents. The caller must separately validate the application owner.
 func (s *Service) OpenShared(ctx context.Context, u models.User, kind string) (models.ProfileFile, io.ReadSeekCloser, error) {
-	if u.Role!="candidate" || (kind!="photo" && kind!="resume") {return models.ProfileFile{},nil,ErrNotFound}
+	if u.Role!="candidate" || (kind!="photo" && kind!="resume" && kind!="cover") {return models.ProfileFile{},nil,ErrNotFound}
 	return s.openFile(ctx,u,kind,true)
 }
 
@@ -508,7 +508,7 @@ func (s *Service) SaveResumeJSON(ctx context.Context, u models.User, doc models.
 }
 
 func validateCareer(c *models.CareerProfile) bool {
-	if len(c.Experience) > 20 || len(c.Certifications) > 20 {
+	if len(c.Experience) > 20 || len(c.Certifications) > 20 || len(c.CustomSections)>12 {
 		return false
 	}
 	bounded := func(value *string, limit int, required bool) bool {
@@ -518,7 +518,17 @@ func validateCareer(c *models.CareerProfile) bool {
 	if !bounded(&c.Headline, 160, false) || !bounded(&c.About, 1600, false) || !bounded(&c.Location, 120, false) {
 		return false
 	}
-	date := func(value string) bool {
+	icons:=map[string]bool{"file":true,"briefcase":true,"award":true,"book":true,"code":true,"heart":true,"star":true,"globe":true,"graduation":true}
+ sectionIDs:=map[string]bool{}
+ for i:=range c.CustomSections {
+  v:=&c.CustomSections[i]
+  if !safeID.MatchString(v.ID)||sectionIDs[v.ID]||!bounded(&v.Title,80,true)||!icons[v.Icon]||len(v.Entries)>12{return false}
+  sectionIDs[v.ID]=true
+  if v.Entries==nil {v.Entries=[]models.CustomProfileEntry{}}
+  ids:=map[string]bool{}
+  for j:=range v.Entries {e:=&v.Entries[j];if !safeID.MatchString(e.ID)||ids[e.ID]||!bounded(&e.Title,120,true)||!bounded(&e.Description,1000,false){return false};ids[e.ID]=true}
+ }
+ date := func(value string) bool {
 		t, err := time.Parse("2006-01", value)
 		return err == nil && t.Year() >= 1900 && t.Year() <= 2100
 	}

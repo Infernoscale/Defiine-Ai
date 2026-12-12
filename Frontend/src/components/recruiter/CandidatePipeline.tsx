@@ -23,7 +23,6 @@ export function CandidatePipeline({ candidates, templates, onReview, onChangeSta
   const [decisionBusy,setDecisionBusy]=useState(false);
   const [decisionError,setDecisionError]=useState('');
   const [decisionNotice,setDecisionNotice]=useState('');
-  const [layout, setLayout] = useState<'list' | 'cards'>(() => new URLSearchParams(window.location.search).get('layout') === 'cards' ? 'cards' : 'list');
   const [role, setRole] = useState('all');
   const [stage, setStage] = useState('all');
   const [sort, setSort] = useState('activity');
@@ -40,10 +39,7 @@ export function CandidatePipeline({ candidates, templates, onReview, onChangeSta
     ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value)) : '—';
   const actions = (candidate: CandidateRecord) => <div className="pipeline-result-actions">
     <button type="button" className="profile-outline-button" aria-label={'Review ' + candidate.name} onClick={event => onReview(candidate.id, event.currentTarget)}>Review</button>
-    <select value={candidate.status} aria-label={'Change stage for ' + candidate.name} disabled={decisionBusy} onChange={async event=>{const next=event.target.value as CandidateStatus;if(['Hired','Rejected'].includes(next)&&!window.confirm('Confirm decision: '+next+'?'))return;setDecisionBusy(true);setDecisionError('');setDecisionNotice('');try{const delivery=await onChangeStage(candidate.id,next);setDecisionNotice(delivery==='failed'?'Decision saved. Email delivery failed.':delivery==='unavailable'?'Decision saved. Email delivery unavailable.':delivery==='sent'?'Decision saved. Email accepted by mail service.':'Decision saved.');}catch(err){setDecisionError(err instanceof Error?err.message:'Unable to save decision.');}finally{setDecisionBusy(false);}}}>
-      <option value={candidate.status}>{candidate.status}</option>
-      {(['Screening passed', 'Shortlisted', 'Advanced', 'Hired', 'Rejected'] as const).filter(value => value !== candidate.status).map(value => <option key={value} value={value}>{value}</option>)}
-    </select>
+    <SelectDropdown value={candidate.status} ariaLabel={'Change stage for ' + candidate.name} disabled={decisionBusy} options={[candidate.status,...(['Screening passed','Shortlisted','Advanced','Hired','Rejected'] as const).filter(value=>value!==candidate.status)].map(value=>({value,label:value}))} onChange={async value=>{const next=value as CandidateStatus;if(['Hired','Rejected'].includes(next)&&!window.confirm('Confirm decision: '+next+'?'))return;setDecisionBusy(true);setDecisionError('');setDecisionNotice('');try{const delivery=await onChangeStage(candidate.id,next);setDecisionNotice(delivery==='failed'?'Decision saved. Email delivery failed.':delivery==='unavailable'?'Decision saved. Email delivery unavailable.':delivery==='sent'?'Decision saved. Email accepted by mail service.':'Decision saved.');}catch(err){setDecisionError(err instanceof Error?err.message:'Unable to save decision.');}finally{setDecisionBusy(false);}}}/>
   </div>;
   const identity = (candidate: CandidateRecord) => <div className="pipeline-person">
     <RecordAvatar name={candidate.name} applicationId={candidate.id}/>
@@ -56,10 +52,6 @@ export function CandidatePipeline({ candidates, templates, onReview, onChangeSta
   return <section className="candidate-pipeline pipeline-directory">
     <header className="workspace-page-heading">
       <div><h1>Candidate pipeline</h1><p>Review applications and manage candidate stages.</p></div>
-      <div className="workspace-layout-choice" role="group" aria-label="Pipeline layout">
-        <button type="button" aria-pressed={layout === 'list'} onClick={() => setLayout('list')}>List</button>
-        <button type="button" aria-pressed={layout === 'cards'} onClick={() => setLayout('cards')}>Cards</button>
-      </div>
     </header>
     {decisionError&&<p role="alert" className="profile-error">{decisionError}</p>}
 {decisionNotice&&<p role="status">{decisionNotice}</p>}
@@ -77,20 +69,6 @@ export function CandidatePipeline({ candidates, templates, onReview, onChangeSta
       </div>
     </div>
     {!results.length ? <div className="pipeline-empty"><h2>No matching candidates</h2><p>Try a different role or stage.</p></div> :
-      layout === 'list' ? <div className="pipeline-table-scroll" role="region" aria-label="Candidate pipeline results" tabIndex={0}>
-        <table>
-          <thead><tr>{['Candidate','Role','Score','Stage','Transcript','Interviewed','Actions'].map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
-          <tbody>{results.map(candidate => <tr key={candidate.id}>
-            <td>{identity(candidate)}</td><td>{candidate.roleTitle}</td><td className="pipeline-result-score">{score(candidate)}</td>
-            <td>{candidateStage(candidate.status)}</td><td>{candidate.transcript.length || '—'}</td><td>{date(candidate.interviewedAt)}</td>
-            <td>{actions(candidate)}</td>
-          </tr>)}</tbody>
-        </table>
-      </div> : <div className="pipeline-result-cards">{results.map(candidate => <article key={candidate.id}>
-        {identity(candidate)}
-        <p className="pipeline-card-role">{candidate.roleTitle}</p>
-        <dl><div><dt>Stage</dt><dd>{candidateStage(candidate.status)}</dd></div><div><dt>Score</dt><dd className="pipeline-result-score">{score(candidate)}</dd></div></dl>
-        {actions(candidate)}
-      </article>)}</div>}
+      <div className="pipeline-list-results">{results.map(candidate=><article className="pipeline-list-row" key={candidate.id}><div>{identity(candidate)}<p className="pipeline-list-role">{candidate.roleTitle}</p><p className="pipeline-list-role">{candidateStage(candidate.status)} · Score {score(candidate)} · Interviewed {date(candidate.interviewedAt)}</p></div>{actions(candidate)}</article>)}</div>}
   </section>;
 }

@@ -137,11 +137,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     writeStoredToken(res.token);
     setToken(res.token);
     setUser(res.user);
+    setSessionError(null);
+    setIsAuthLoading(false);
     return res.user;
   }, []);
 
   const loginWithOAuth = useCallback(
     async (provider: 'google' | 'github', role: UserRole|'existing'): Promise<AuthUser | null> => {
+      try { sessionStorage.removeItem('defineai_google_link_state');sessionStorage.removeItem('defineai_github_link_state'); } catch { /* storage unavailable */ }
       if (provider === 'google') {
         const start = await startGoogleOAuth(role);
         if (start.configured && start.authUrl) {
@@ -181,6 +184,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     writeStoredToken(res.token);
     setToken(res.token);
     setUser(res.user);
+    setSessionError(null);
+    setIsAuthLoading(false);
     return res.user;
   }, []);
 
@@ -189,6 +194,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     writeStoredToken(res.token);
     setToken(res.token);
     setUser(res.user);
+    setSessionError(null);
+    setIsAuthLoading(false);
     return res.user;
   }, []);
 

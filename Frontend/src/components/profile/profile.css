@@ -689,3 +689,9 @@ dialog.image-framing{margin:auto;width:min(420px,94vw);max-height:92dvh;overflow
 @media(max-width:650px){.first-login-setup .setup-row-banner{height:180px}.first-login-setup .setup-illustrated-panel .profile-grid{grid-template-columns:minmax(0,1fr)}.first-login-setup .setup-illustrated-panel>.profile-editor{padding:18px}}
 
 .profile-settings .profile-security-row>div{min-width:0;overflow-wrap:anywhere}.profile-settings .profile-security-row>button{flex:none}.setup-illustrated-panel img{max-width:100%}.profile-settings-nav button:focus-visible{outline:2px solid var(--account-text,currentColor);outline-offset:-2px}
+
+/* First-login brand bar remains black independently of form theme. */
+.first-login-setup .site-header,.first-login-setup[data-theme=dark] .site-header{background:#171717;border-bottom:1px solid #353535}
+.first-login-setup .site-header [data-testid="brand-wordmark"],.first-login-setup .site-header .form-home-link,.first-login-setup[data-theme=dark] .site-header :is([data-testid="brand-wordmark"],.form-home-link){color:#fff}
+.workspace-shell .profile-settings .profile-settings-nav button[aria-current=true],.workspace-shell .profile-settings .profile-settings-nav button:hover{box-shadow:none;color:var(--account-text);background:var(--ws-subtle,#eee)}
+

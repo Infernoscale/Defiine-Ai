@@ -46,3 +46,13 @@
 
 /* Keep compensation beside employer and department; the text wraps only when necessary. */
 .browse-job-select span{white-space:normal;overflow-wrap:anywhere;line-height:1.45}.browse-job-compensation:empty{display:none}.browse-job-entry{grid-template-areas:"logo identity" ". meta" ". comp" ". actions"}.browse-job-actions{border-top:0;padding-top:0}.browse-job-entry:has(.browse-job-compensation:empty){grid-template-areas:"logo identity" ". meta" ". actions"}.browse-job-entry:has(.browse-job-compensation:empty) .browse-job-compensation{display:none}@container(min-width:850px){.browse-jobs-split[data-detail=false] .browse-job-entry{grid-template-columns:44px minmax(0,1fr) auto;grid-template-areas:"logo identity actions" "logo meta actions" ". comp actions"}.browse-jobs-split[data-detail=false] .browse-job-entry:has(.browse-job-compensation:empty){grid-template-areas:"logo identity actions" "logo meta actions"}.browse-jobs-split[data-detail=false] .browse-job-compensation{display:flex;flex-wrap:wrap}.browse-jobs-split[data-detail=false] .browse-job-actions{align-self:center}}
+
+.application-submit-confirmation{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(450px,calc(100% - 24px));max-height:calc(100dvh - 24px);height:auto;min-height:0;padding:0;border:1px solid var(--ws-border,#ddd);border-radius:10px;background:var(--ws-surface,#fff);color:var(--ws-text,#222);overflow:auto}.application-submit-confirmation::backdrop{background:#0009}.application-submit-confirmation>div{padding:18px;display:grid;gap:12px}.application-submit-confirmation h3{font-size:18px;font-weight:650}.application-submit-confirmation p{font-size:14px;line-height:1.5}.application-submit-confirmation footer{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.application-review-main>section>h3:has(svg){display:flex;align-items:center;gap:7px}
+
+/* Confirmation fits its content even when opened from another dialog. */
+.workspace-shell dialog.application-submit-confirmation[open]{inset:0;margin:auto;height:fit-content;min-height:0;max-height:calc(100dvh - 24px);align-self:center;overflow:auto}
+.workspace-shell dialog.application-review-dialog[open]{height:fit-content;min-height:0}
+
+
+.workspace-shell .browse-job-entry:hover,.workspace-shell .browse-job-entry[data-selected=true]{border-color:#aa2630;box-shadow:none}
+.workspace-shell .browse-collection-tabs button[aria-pressed=true],.workspace-shell .browse-collection-tabs button[aria-current=true]{box-shadow:none;border-bottom-color:transparent;background:var(--ws-subtle,#eee);border-radius:6px;color:var(--ws-text,#222)}

@@ -1,3 +1,5 @@
+import { GoogleConnectedAccount } from "../components/profile/GoogleConnectedAccount";
+import { GitHubConnectedAccount } from "../components/profile/GitHubConnectedAccount";
 import { WorkspaceOverview } from '../components/dashboard/WorkspaceOverview';
 import overviewIllustration from '../assets/editorial/application-review-editorial.webp';
 import './workspace-layout-options.css';
@@ -5,14 +7,14 @@ import { CandidatePipeline } from '../components/recruiter/CandidatePipeline';
 import { WorkspaceNotifications } from '../components/dashboard/WorkspaceNotifications';
 import { CandidateTable } from '../components/recruiter/CandidateTable';
 import { CandidateScorecardDrawer } from '../components/recruiter/CandidateScorecardDrawer';
-import { InterviewSetupPreview } from '../components/dashboard/InterviewSetupPreview';
+import { RecruiterInterviews } from '../components/recruiter/RecruiterInterviews';
 import { WorkspaceSupport } from '../components/dashboard/WorkspaceSupport';
 import { AccountMenu, WorkspaceMenuToggle, WorkspaceSidebarControls, useWorkspaceAppearance } from '../components/dashboard/WorkspaceNavigation';
 import { ProfileSettings, ProfileSummary, type SettingsSection, CompanyLogo } from '../components/profile/AccountProfileEditor';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Users, BarChart3,
+  Users, BarChart3, LockKeyhole,
   Bell,
   Briefcase,
   Building2,
@@ -57,8 +59,7 @@ const NAV_ITEMS: { id: SidebarTab; label: string; icon: React.ComponentType<{ cl
   { id: 'candidates', label: 'All candidates', icon: Users },
   { id: 'shortlisted', label: 'Candidate Pipeline', icon: Star },
   { id: 'interviews', label: 'Interviews', icon: CalendarClock },
-  { id: 'reports', label: 'Reports', icon: BarChart3 },
-  { id: 'insights', label: 'Hiring Insights', icon: BarChart3 },
+  { id: 'reports', label: 'Reports & Insights', icon: BarChart3 },
   { id: 'profile', label: 'Company Profile', icon: Building2 },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -141,6 +142,7 @@ export function CompanyDashboardPage() {
       const match = NAV_ITEMS.find(item => item.id === tab);
       if (match) return match.id;
       if (tab === 'support') return 'support';
+      if (tab === 'insights') return 'insights';
     }
     return 'dashboard';
   });
@@ -150,7 +152,7 @@ export function CompanyDashboardPage() {
   },[activeTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [expandedCandidateId, setExpandedCandidateId] = useState<string | null>(null);
+
 
   // New Job modal state (empty by default, no pre-filled dummy data)
   const [showNewJobForm, setShowNewJobForm] = useState(false);
@@ -178,6 +180,7 @@ export function CompanyDashboardPage() {
   const [jobLink,setJobLink]=useState('');
   const [editingJob,setEditingJob]=useState<InterviewTemplate|null>(null);
   const [imageChanges,setImageChanges]=useState<JobImageChanges>({});
+  const [reportView,setReportView]=useState<'reports'|'insights'>('reports');
   const [jobListView,setJobListView]=useState<'active'|'scheduled'|'history'|'hidden'|'draft'>('active');
   const [jobBusy,setJobBusy]=useState(false);
   const [jobError,setJobError]=useState('');
@@ -395,7 +398,7 @@ export function CompanyDashboardPage() {
   }
 
   const displayName = user?.name || 'Hiring Team';
-  const companyLabel = user?.company?.trim() || 'Define.ai Workspace';
+  const companyLabel = user?.company?.trim() || 'Your organization';
   const avatarInitial = displayName.charAt(0).toUpperCase();
 
   const renderSidebarContent = () => (
@@ -410,7 +413,7 @@ export function CompanyDashboardPage() {
           <p className="workspace-nav-label">Recruitment workspace</p>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active = activeTab === item.id || (item.id==='reports'&&activeTab==='insights');
             return (
               <button
                 key={item.id}
@@ -510,7 +513,7 @@ export function CompanyDashboardPage() {
 
         {/* Workspace Content */}
         <main className="workspace-content flex-1 px-4 py-7 sm:px-8 lg:px-10 max-w-[1440px] w-full mx-auto space-y-6" data-workspace-section={activeTab}>
-          {activeTab === 'dashboard' && user?.authProvider === 'google' && !user.hasPassword && <section className="profile-section"><h2>Add a password to your account</h2><p>Keep Google sign-in and optionally use your email and password.</p><button type="button" className="hero-cta hero-cta-primary" onClick={()=>{setSettingsSection('security');setActiveTab('settings');}}>Create password</button></section>}
+          {activeTab==='dashboard'&&user&&(!user.googleConnected||!user.githubConnected||(user.authProvider==='google'&&!user.hasPassword))&&<div className="grid gap-2">{user.authProvider==='google'&&!user.hasPassword&&<section className="rounded-lg border border-[var(--ws-border)] bg-[var(--ws-surface)] px-4 py-3 text-[var(--ws-text)] flex items-center flex-wrap gap-3 account-password-card"><span className="w-10 h-10 shrink-0 grid place-items-center rounded-md bg-[var(--ws-subtle)]"><LockKeyhole size={21} className="account-password-lock-icon"/></span><div className="flex-1 min-w-[180px]"><h2 className="text-sm font-semibold">Add a password to your account</h2><p className="text-xs mt-1 text-[var(--ws-muted)]">Keep Google sign-in and optionally use your email and password.</p></div><button type="button" className="browse-apply-button" onClick={()=>{setSettingsSection('security');setActiveTab('settings');}}>Create password</button></section>}<GitHubConnectedAccount compact/><GoogleConnectedAccount compact/></div>}
           {jobSavedBanner && (
             <div className="flex items-center gap-2 rounded-2xl border border-[#c5a09b]/40 bg-white px-4 py-3 text-sm font-medium text-[#281a1c] shadow-xs">
               <CheckCircle2 className="h-4 w-4 text-[#aa2630]" aria-hidden="true" />
@@ -549,7 +552,7 @@ export function CompanyDashboardPage() {
                 destinations={[
                   { id:'interviews', title:'Interviews', detail:candidates.filter(candidate => candidate.interviewSchedule && !candidate.interviewedAt && candidate.status !== 'Rejected').length + ' scheduled', action:'View interviews', icon:<CalendarClock/>, onOpen:() => setActiveTab('interviews') },
                   { id:'reports', title:'Reports', detail:'Competency averages and application stages.', action:'View reports', icon:<BarChart3/>, onOpen:() => setActiveTab('reports') },
-                  { id:'insights', title:'Hiring insights', detail:'Application trends and recent activity.', action:'View insights', icon:<BarChart3/>, onOpen:() => setActiveTab('insights') },
+                  { id:'insights', title:'Hiring insights', detail:'Application trends and recent activity.', action:'View insights', icon:<BarChart3/>, onOpen:() => {setReportView('insights');setActiveTab('reports')} },
                   { id:'profile', title:'Company profile', detail:user?.company || 'Review company information.', action:'Open company profile', icon:<Building2/>, onOpen:() => setActiveTab('profile') },
                   { id:'notifications', title:'Notifications', detail:'Application and interview updates.', action:'View notifications', icon:<Bell/>, onOpen:() => setActiveTab('notifications') },
                   { id:'settings', title:'Settings', detail:'Company, interview, and account preferences.', action:'Open settings', icon:<SettingsIcon/>, onOpen:() => setActiveTab('settings') },
@@ -558,17 +561,6 @@ export function CompanyDashboardPage() {
               />
             </div>
           )}
-
-          {activeTab === 'insights' && <section className="space-y-5">
-            <header className="workspace-page-heading"><div><h1>Hiring insights</h1><p>Review application trends, scores, and recent activity.</p></div></header>
-              <RecruiterDashboardCanvas
-                candidates={candidates}
-                visibleCandidates={filteredCandidates}
-                requisitions={requisitions}
-                onReview={id=>openProfile(id,document.activeElement as HTMLElement)}
-                onViewAll={() => setActiveTab('candidates')}
-              />
-          </section>}
 
           {activeTab === 'jobs' && (
             <div className="space-y-6">
@@ -619,7 +611,7 @@ export function CompanyDashboardPage() {
                       <div>
                         <p className="text-[#705b5d]">Applicants</p>
                         <p className="font-display text-base font-bold text-[#281a1c]">
-                          <button className="workspace-number-link" type="button" onClick={()=>{setRoleApplicants(true);setProfileId(null);setDirectoryRole(req.templateId);setActiveTab('candidates')}} aria-label={'View applicants for '+req.roleTitle}>{req.totalCandidates}</button>
+                          {req.totalCandidates}
                         </p>
                       </div>
                       <div>
@@ -635,9 +627,9 @@ export function CompanyDashboardPage() {
                         </p>
                       </div>
                     </div>
-                    {(()=>{const job=templates.find(t=>t.id===req.templateId)!;const state=jobPostingState(job);return <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-                      <span className="text-xs mr-auto">{job.postingStartDate?'From '+job.postingStartDate+' · ':''}{job.applicationDeadline?'Closes '+job.applicationDeadline:'No closing date'}</span>
-                      <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(job)}>Edit</button>
+                    {(()=>{const job=templates.find(t=>t.id===req.templateId)!;const state=jobPostingState(job);return <div className="requisition-action-grid">
+                      <span className="requisition-deadline text-xs">{job.postingStartDate?'From '+job.postingStartDate+' · ':''}{job.applicationDeadline?'Closes '+job.applicationDeadline:'No closing date'}</span>
+                      <button type="button" className="profile-outline-button" onClick={()=>{setRoleApplicants(true);setProfileId(null);setDirectoryRole(req.templateId);setActiveTab('candidates')}} aria-label={'View applicants for '+req.roleTitle}><Users size={17}/> View applicants </button><button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(job)}>Edit posting</button>
                       {(state==='active'||state==='scheduled')&&<button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>{setDeadlineJob(job);setNewDeadline(job.applicationDeadline||'');setDeadlineError('');}}>Extend</button>}
                       {state==='draft'?null:(state==='active'||state==='scheduled')?<button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>void changePosting(job,{closed:true})}>Close posting</button>:<>
                         <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(job,true)}>Relaunch</button>
@@ -656,10 +648,10 @@ export function CompanyDashboardPage() {
                 <p className="mt-1 text-sm">Select a candidate to review their application, interview and notes.</p>
               </header>
               {roleApplicants&&<button type="button" className="profile-text-button" onClick={()=>{setProfileId(null);setRoleApplicants(false);setActiveTab('jobs');}}>← Back to jobs</button>}
-              <div className="candidate-review-layout" data-open={!!profileId} data-full={roleApplicants}>
-                <div hidden={roleApplicants&&!!profileId} className="candidate-review-list"><CandidateTable candidates={candidates} templates={templates} roleFilter={directoryRole}
+              <div className="candidate-review-layout" data-open={false} data-full={roleApplicants}>
+                <div className="candidate-review-list"><CandidateTable candidates={candidates} templates={templates} roleFilter={directoryRole}
                   onRoleFilterChange={setDirectoryRole} onSelectCandidate={(c,trigger)=>openProfile(c.id,trigger)} /></div>
-                <CandidateScorecardDrawer candidate={candidates.find(c=>c.id===profileId)??null} presentation={roleApplicants?'full':'inline'}
+                <CandidateScorecardDrawer candidate={candidates.find(c=>c.id===profileId)??null}
                   voiceSettings={voiceSettings} onClose={closeProfile} onUpdateStatus={updateCandidateStatus}
                   onUpdateNotes={updateCandidateNotes} applications={candidates} onSelectApplication={setProfileId} returnFocusRef={profileTrigger}/>
               </div>
@@ -669,85 +661,9 @@ export function CompanyDashboardPage() {
             onReview={openProfile} onChangeStage={updateCandidateStatus}/>}
 
 
-          {activeTab === 'interviews' && (
-            <div className="space-y-6">
-              <div className="border-b border-[#c5a09b]/25 pb-5">
-                <h1 className="font-display text-2xl font-bold text-[#281a1c]">
-                  AI Interviews &amp; Transcripts
-                </h1>
-                <p className="mt-1 text-sm text-[#514042]">
-                  Inspect rubric evaluations and turn-by-turn interview transcripts
-                </p>
-              </div>
+          {activeTab === 'interviews' && <RecruiterInterviews templates={templates} candidates={candidates} onSchedule={scheduleInterview} onReview={openProfile} preview={import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token==='preview-recruiter'}/>}
 
-              {import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token==='preview-recruiter'&&<>
-                <nav aria-label="Candidate video call previews" className="call-preview-links">
-                  <a href="/preview/device-check/" target="_blank" rel="noopener">Preview camera setup ↗</a>
-                  <a href="/preview/live-call/" target="_blank" rel="noopener">Preview active video call ↗</a>
-                </nav>
-                          </>}
-              <InterviewSetupPreview templates={templates} candidates={candidates} onSchedule={scheduleInterview} preview={import.meta.env.VITE_APPROVED_PREVIEW==='true'}/>
-              <div className="space-y-4">
-                {filteredCandidates.map((c) => {
-                  const isOpen = expandedCandidateId === c.id;
-                  return (
-                    <div
-                      key={c.id}
-                      className="rounded-2xl border border-[#c5a09b]/30 bg-white p-5 shadow-xs space-y-3"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <h3 className="font-display text-base font-bold text-[#281a1c]">
-                            {c.name} — {c.roleTitle}
-                          </h3>
-                          <p className="text-xs text-[#705b5d]">
-                            {c.interviewedAt ? `Overall: ${c.overallScore}% · Technical ${c.scores.technical}% · Communication ${c.scores.communication}% · Problem Solving ${c.scores.problemSolving}%` : c.interviewSchedule ? `Scheduled · ${new Date(c.interviewSchedule.startsAt).toLocaleString()} · ${c.interviewSchedule.durationMinutes} min` : 'Awaiting interview scheduling'}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedCandidateId(isOpen ? null : c.id)
-                          }
-                          disabled={!c.transcript.length} className="inline-flex items-center gap-1.5 rounded-md border border-[#c5a09b]/40 bg-[#f8f2f0] px-3.5 py-1.5 text-xs font-semibold text-[#281a1c] hover:bg-[#eee5e2] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
-                          {!c.transcript.length ? 'No transcript' : isOpen ? 'Hide transcript' : `View transcript (${c.transcript.length})`}
-                        </button>
-                      </div>
-
-                      {isOpen && (
-                        <div className="space-y-2.5 border-t border-[#eee5e2] pt-3">
-                          {c.transcript.length === 0 ? (
-                            <p className="text-xs text-[#705b5d]">
-                              No interview turns recorded yet.
-                            </p>
-                          ) : (
-                            c.transcript.map((turn) => (
-                              <div
-                                key={turn.id}
-                                className="rounded-xl bg-[#f8f2f0] p-3.5 text-xs space-y-1.5"
-                              >
-                                <p className="font-semibold text-[#281a1c]">
-                                  Q{turn.questionIndex + 1}: {turn.question}
-                                </p>
-                                <p className="text-[#514042]">{turn.candidateAnswer}</p>
-                                <p className="text-[11px] font-medium text-[#705b5d]">
-                                  Turn Score: {turn.turnScore}% · {turn.rubricSignal}
-                                </p>
-                              </div>
-                            ))
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {activeTab==='reports'&&<HiringReports candidates={candidates} templates={templates} onReview={openProfile}/>}
+          {(activeTab==='reports'||activeTab==='insights')&&<section className="space-y-5"><nav className="candidate-directory-tabs" aria-label="Reports and insights"><button type="button" aria-pressed={activeTab==='reports'&&reportView==='reports'} onClick={()=>{setActiveTab('reports');setReportView('reports')}}>Reports</button><button type="button" aria-pressed={activeTab==='insights'||reportView==='insights'} onClick={()=>{setActiveTab('reports');setReportView('insights')}}>Hiring insights</button></nav>{activeTab==='insights'||reportView==='insights'?<RecruiterDashboardCanvas candidates={candidates} visibleCandidates={filteredCandidates} requisitions={requisitions} onReview={id=>openProfile(id,document.activeElement as HTMLElement)} onViewAll={()=>setActiveTab('candidates')}/>:<HiringReports candidates={candidates} templates={templates} onReview={openProfile}/>}</section>}
 
           {activeTab === 'profile' && (
             <ProfileSummary onEdit={section => { setSettingsSection(section); setActiveTab('settings'); }} />
@@ -806,7 +722,7 @@ export function CompanyDashboardPage() {
       </div>
       </div>
 
-      {activeTab!=='candidates'&&<CandidateScorecardDrawer candidate={candidates.find(c=>c.id===profileId)??null}
+      {activeTab!=='candidates'&&<CandidateScorecardDrawer initialTab={activeTab==='interviews'?'history':'profile'} candidate={candidates.find(c=>c.id===profileId)??null}
         voiceSettings={voiceSettings} onClose={closeProfile} onUpdateStatus={updateCandidateStatus}
         onUpdateNotes={updateCandidateNotes} applications={candidates} onSelectApplication={setProfileId} returnFocusRef={profileTrigger} />}
       {deadlineJob&&<div role="dialog" aria-modal="true" aria-labelledby="deadline-dialog-title" className="fixed inset-0 z-50 flex items-center justify-center p-4" onKeyDown={e=>{if(e.key==='Escape'&&!jobBusy)setDeadlineJob(null);}}>
@@ -827,7 +743,7 @@ export function CompanyDashboardPage() {
             className="fixed inset-0 bg-[#281a1c]/40 backdrop-blur-xs"
             onClick={() => {if(!jobBusy)setShowNewJobForm(false);}}
           />
-          <div className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-[#e8dcd7] bg-white shadow-2xl">
+          <div className="job-form-modal relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-[#e8dcd7] bg-white shadow-2xl">
             {/* Clean Modal Header */}
             <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4">
               <div>
@@ -852,7 +768,7 @@ export function CompanyDashboardPage() {
             </div>
 
             {/* Clean Underline Tabs */}
-            <div className="flex gap-6 border-b border-[#eee5e2] px-6">
+            <div className="job-form-tabs flex flex-wrap gap-2 border-b border-[#eee5e2] px-6 pb-2">
               {[
                 { step: 1 as const, label: 'Role & Compensation' },
                 { step: 2 as const, label: 'Skills & Description' },
@@ -863,7 +779,7 @@ export function CompanyDashboardPage() {
                   <button
                     key={item.step}
                     type="button"
-                    onClick={() => setJobModalStep(item.step)}
+                    aria-pressed={active} onClick={() => setJobModalStep(item.step)}
                     className={`border-b-2 pb-3 text-xs font-semibold transition-colors cursor-pointer ${
                       active
                         ? 'border-[#aa2630] text-[#281a1c]'
@@ -1275,7 +1191,7 @@ export function CompanyDashboardPage() {
                         Add custom questions Define.ai will ask applicants for this role.
                       </p>
 
-                      <div className="flex gap-2">
+                      <div className="job-question-input flex gap-2">
                         <input
                           id="modal-job-question"
                           type="text"
@@ -1293,7 +1209,7 @@ export function CompanyDashboardPage() {
                         <button
                           type="button"
                           onClick={handleAddQuestion}
-                          className="rounded-lg border border-[#e5d9d4] bg-[#fcf9f7] px-4 py-2 text-xs font-semibold text-[#281a1c] hover:border-[#aa2630] hover:text-[#aa2630] cursor-pointer"
+                          className="job-question-add profile-outline-button" disabled={!customQuestionInput.trim()}
                         >
                           Add
                         </button>
@@ -1304,10 +1220,10 @@ export function CompanyDashboardPage() {
                           {customQuestions.map((q, idx) => (
                             <li
                               key={`${q}-${idx}`}
-                              className="flex items-center justify-between gap-3 rounded-lg border border-[#eee5e2] bg-[#fcf9f7] px-3.5 py-2.5 text-xs font-medium text-[#281a1c]"
+                              className="job-question-row flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-sm font-medium"
                             >
                               <span>
-                                <span className="font-semibold text-[#aa2630] mr-1.5">
+                                <span className="font-semibold mr-1.5">
                                   Q{idx + 1}.
                                 </span>
                                 {q}
@@ -1320,7 +1236,7 @@ export function CompanyDashboardPage() {
                                   )
                                 }
                                 aria-label={`Remove question ${idx + 1}`}
-                                className="text-[#705b5d] hover:text-[#aa2630] cursor-pointer"
+                                className="profile-media-close"
                               >
                                 ×
                               </button>
@@ -1339,7 +1255,7 @@ export function CompanyDashboardPage() {
 
               {jobError&&<p className="profile-error px-6" role="alert">{jobError}</p>}
               {/* Footer */}
-              <div className="flex items-center justify-between gap-3 border-t border-[#eee5e2] px-6 py-4">
+              <div className="job-form-footer flex items-center justify-between gap-3 border-t border-[#eee5e2] px-6 py-4">
                 <div>
                   {jobModalStep > 1 && (
                     <button

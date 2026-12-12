@@ -158,6 +158,7 @@ type RequisitionSummary struct {
 
 // User represents an authenticated Define.ai account (candidate or recruiter).
 type User struct {
+ GoogleConnected bool `json:"googleConnected"`
  GitHubConnected bool `json:"githubConnected"`
 	ID           string `json:"id"`
 	Name         string `json:"name"`
@@ -173,6 +174,7 @@ type User struct {
 
 // StoredUser wraps User with passwordHash persisted only in store.json (never API JSON).
 type StoredUser struct {
+ GoogleSubject string `json:"googleSubject,omitempty"`
  GitHubAccountID int64 `json:"githubAccountId,omitempty"`
  NotificationReadIDs []string `json:"notificationReadIds,omitempty"`
  SavedJobIDs []string `json:"savedJobIds,omitempty"`
@@ -211,6 +213,7 @@ func (u StoredUser) ToPublic() User {
 		Role:         u.Role,
 		Company:      u.Company,
 		AuthProvider: u.AuthProvider,
+ GoogleConnected:u.GoogleSubject!="",
  GitHubConnected:u.GitHubAccountID>0,
 		HasPassword: u.SupportsPassword(),
 		CreatedAt:    u.CreatedAt,

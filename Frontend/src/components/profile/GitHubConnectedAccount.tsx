@@ -11,7 +11,7 @@ const read=()=>{try{return sessionStorage.getItem(key)||'';}catch{return '';}};
 const clear=()=>{try{sessionStorage.removeItem(key);}catch{}};
 export function hasPendingGitHubLink(search:string){
  const q=new URLSearchParams(search);
- return Boolean(read()&&(q.has('code')||q.has('error')||q.has('state')));
+ return Boolean(read()&&q.get('state')===read()&&(q.has('code')||q.has('error')));
 }
 
 export function GitHubConnectedAccount({compact=false}:{compact?:boolean}={}){
@@ -29,6 +29,7 @@ export function GitHubConnectedAccount({compact=false}:{compact?:boolean}={}){
    if(url.origin!=='https://github.com'||url.pathname!=='/login/oauth/authorize')throw new Error('Unexpected GitHub authorization URL.');
    const state=url.searchParams.get('state');
    if(!state)throw new Error('Unable to initialize the secure connection.');
+   sessionStorage.removeItem('defineai_google_link_state');
    sessionStorage.setItem(key,state);
    window.location.assign(url.href);
   }catch(err){clear();setError(err instanceof Error?err.message:'Unable to connect GitHub.');setBusy(false);}
