@@ -1,3 +1,4 @@
+import { WorkspacePageHeading } from './WorkspacePageHeading';
 import {useState} from 'react';
 import {CalendarClock,CalendarDays,Clock,History,Search} from 'lucide-react';
 import type {CandidateRecord,InterviewTemplate} from '../../types/domain';
@@ -21,7 +22,7 @@ export function CandidateInterviews({filter,onFilter,jobs,records,completed,toke
  const history:Row[]=completed.map(rec=>({id:'history:'+rec.id,roleId:rec.roleId,roleTitle:rec.roleTitle,round:rec.round,at:rec.completedAt,status:'Interview completed',duration:rec.duration,summary:rec.summary,score:rec.overallScore}));
  const rows=filter==='all'?[...upcoming,...history]:filter==='upcoming'?upcoming:history;
  const query=search.trim().toLowerCase();
- return <section className="candidate-interviews-page"><header className="workspace-page-heading"><div><h1>Interviews</h1><p>Manage upcoming interviews and view your completed interview history.</p></div></header>
+ return <section className="candidate-interviews-page"><WorkspacePageHeading section="interviews" title="Interviews" description="Manage upcoming interviews and view your completed interview history."/>
   <div className="applied-stats candidate-interviews-stats">{[{label:'All interviews',count:upcoming.length+history.length,Icon:CalendarDays},{label:'Upcoming',count:upcoming.length,Icon:CalendarClock},{label:'History',count:history.length,Icon:History}].map(({label,count,Icon})=><div key={label}><p><Icon size={18} aria-hidden="true"/>{label}</p><strong>{count}</strong></div>)}</div>
   <nav className="browse-collection-tabs" aria-label="Interview filters">{([['all','All',upcoming.length+history.length],['upcoming','Upcoming',upcoming.length],['history','History',history.length]] as const).map(([value,label,count])=><button type="button" key={value} aria-pressed={filter===value} onClick={()=>onFilter(value)}>{label}<small>{count}</small></button>)}</nav>
   <label className="browse-search"><Search size={18} aria-hidden="true"/><input type="search" aria-label="Search interviews" placeholder="Search interviews" value={search} onChange={e=>setSearch(e.target.value)}/></label>

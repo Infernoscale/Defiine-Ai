@@ -1,5 +1,4 @@
 import { useId, type ReactNode } from 'react';
-import { ArrowUpRight } from 'lucide-react';
 import './dashboard.css';
 
 export type Tone = 'neutral' | 'positive' | 'negative' | 'warning';
@@ -23,7 +22,7 @@ export function MetricCard({ title, period, metric, delta, trend, action }: { ac
       </svg>}
     </p>
     <p className="dc-metric-context"><span className={'dc-badge dc-tone-' + delta.tone}>{delta.value}</span><span>{delta.comparison}</span></p>
-    {action && <button className="dc-metric-action" type="button" onClick={action.onClick}>{action.label}<ArrowUpRight size={14} aria-hidden="true"/></button>}
+    {action && <button className="dc-metric-action" type="button" onClick={action.onClick}>{action.label}</button>}
   </article>;
 }
 

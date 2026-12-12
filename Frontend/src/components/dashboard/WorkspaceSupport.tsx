@@ -1,3 +1,4 @@
+import { WorkspacePageHeading } from './WorkspacePageHeading';
 import { SelectDropdown } from '../ui/SelectDropdown';
 import { useState, type FormEvent } from 'react';
 import { CheckCircle2, LifeBuoy } from 'lucide-react';
@@ -21,8 +22,8 @@ export function WorkspaceSupport({name,email,preview}:{name:string;email:string;
       setError(err instanceof ApiError?err.message:'Unable to submit your request. Please try again.');
     } finally {setBusy(false);}
   }
-  return <section className="workspace-support" aria-labelledby="workspace-support-heading">
-    <header><p className="workspace-support-kicker">Help &amp; support</p><h1 id="workspace-support-heading">How can we help?</h1><p>Get help with your account, applications or hiring workspace.</p></header>
+  return <section className="workspace-support" aria-label="Help and support">
+    <WorkspacePageHeading section="support" title="How can we help?" description="Get help with your account, applications or hiring workspace."/>
     <article className="workspace-support-card">
       <div className="workspace-support-intro"><h2><LifeBuoy size={19} aria-hidden="true"/>Contact support</h2><p>Share the details of your issue. Your account information is included so our team can assist you.</p><img src={contactSupport} alt=""/><p className="workspace-support-note">Never include passwords or verification codes.</p></div>
       {sent?<div className="workspace-support-confirm" role="status"><CheckCircle2 size={26}/><h3>{preview?'Preview request complete':'Support request received'}</h3><p>{preview?'No real message was sent.':'Your request has been saved for the support team.'}</p><button type="button" className="profile-outline-button" onClick={()=>setSent(false)}>Send another request</button></div>:

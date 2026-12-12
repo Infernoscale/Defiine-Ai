@@ -1,3 +1,4 @@
+import { WorkspacePageHeading } from '../dashboard/WorkspacePageHeading';
 import type {ApplicationEmailDelivery} from '../../api/client';
 import { useState } from 'react';
 import { SelectDropdown } from '../ui/SelectDropdown';
@@ -50,9 +51,7 @@ export function CandidatePipeline({ candidates, templates, onReview, onChangeSta
   const score = (candidate: CandidateRecord) => candidate.interviewedAt ? candidate.overallScore + '%' : '—';
 
   return <section className="candidate-pipeline pipeline-directory">
-    <header className="workspace-page-heading">
-      <div><h1>Candidate pipeline</h1><p>Review applications and manage candidate stages.</p></div>
-    </header>
+    <WorkspacePageHeading section="pipeline" title="Candidate pipeline" description="Review applications and manage candidate stages."/>
     {decisionError&&<p role="alert" className="profile-error">{decisionError}</p>}
 {decisionNotice&&<p role="status">{decisionNotice}</p>}
     <div className="pipeline-filter-panel">

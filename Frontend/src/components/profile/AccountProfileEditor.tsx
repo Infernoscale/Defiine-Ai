@@ -1,3 +1,4 @@
+import { WorkspacePageHeading } from '../dashboard/WorkspacePageHeading';
 import { OwnResumeFile } from './ResumeFileRow';
 import {CalendarField} from '../ui/CalendarField';
 import { GoogleConnectedAccount } from "./GoogleConnectedAccount";
@@ -435,10 +436,7 @@ export function ProfileSettings({ children, notifications, appearance, initialSe
   const editing = profileSection;
 
   return <section className="profile-settings">
-    <header className="profile-settings-header">
-      <h1>Settings</h1>
-      <p>{recruiter ? 'Manage your company, recruiter account, and interview preferences.' : 'Manage your profile, documents, and interview preferences.'}</p>
-    </header>
+    <WorkspacePageHeading section="settings" title="Settings" description={recruiter ? 'Manage your company, recruiter account, and interview preferences.' : 'Manage your profile, documents, and interview preferences.'}/>
     <div className="profile-settings-layout">
       <nav className="profile-settings-nav" aria-label="Settings sections">
         {menu.map(({ id, label, Icon }) => <button

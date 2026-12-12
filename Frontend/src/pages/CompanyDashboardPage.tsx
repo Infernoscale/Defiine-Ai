@@ -1,3 +1,4 @@
+import { WorkspacePageHeading } from '../components/dashboard/WorkspacePageHeading';
 import { CalendarField } from '../components/ui/CalendarField';
 import { GoogleConnectedAccount } from "../components/profile/GoogleConnectedAccount";
 import { GitHubConnectedAccount } from "../components/profile/GitHubConnectedAccount";
@@ -516,15 +517,7 @@ export function CompanyDashboardPage() {
           {activeTab === 'dashboard' && (
             <div className="space-y-6">
               {/* Page Header */}
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#eee5e2] pb-5">
-                <div>
-                  <h1 className="font-display text-2xl font-bold tracking-tight text-[#281a1c]">
-                    Dashboard
-                  </h1>
-                  <p className="mt-0.5 text-sm text-[#705b5d]">
-                    Overview of your hiring pipeline
-                  </p>
-                </div>
+              <WorkspacePageHeading section="dashboard" title="Dashboard" description="Overview of your hiring pipeline">
                 <GradientButton
                   variant="primary"
                   size="sm"
@@ -533,7 +526,7 @@ export function CompanyDashboardPage() {
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Post a Job
                 </GradientButton>
-              </div>
+              </WorkspacePageHeading>
 
               <WorkspaceOverview
                 featured={[
@@ -556,15 +549,7 @@ export function CompanyDashboardPage() {
 
           {activeTab === 'jobs' && (
             <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#eee5e2] pb-5">
-                <div>
-                  <h1 className="font-display text-2xl font-bold text-[#281a1c]">
-                    Jobs &amp; Requisitions
-                  </h1>
-                  <p className="mt-0.5 text-sm text-[#705b5d]">
-                    Manage open roles and review application activity
-                  </p>
-                </div>
+              <WorkspacePageHeading section="jobs" title="Jobs &amp; Requisitions" description="Manage open roles and review application activity">
                 <GradientButton
                   variant="primary"
                   size="sm"
@@ -573,7 +558,7 @@ export function CompanyDashboardPage() {
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Post a Job
                 </GradientButton>
-              </div>
+              </WorkspacePageHeading>
 
               <div className="workspace-pipeline-tabs" aria-label="Job status">
                 {([['active','Active jobs'],['scheduled','Scheduled'],['draft','Drafts'],['history','History'],['hidden','Hidden history']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={jobListView===id} onClick={()=>setJobListView(id)}>{label}</button>)}
@@ -585,44 +570,26 @@ export function CompanyDashboardPage() {
                     key={req.templateId}
                     className="workspace-requisition-row workspace-record-row"
                   >
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="requisition-identity">
                       {(()=>{const image=templates.find(t=>t.id===req.templateId)?.images?.[0];return image?<JobImageThumb token={token||''} jobId={req.templateId} image={image} className="job-list-thumbnail"/>:null;})()}
-                      <div className="flex-1 min-w-0">
-                        <h3 className="font-display text-lg font-bold text-[#281a1c]">
-                          {req.roleTitle}
-                        </h3>
-                        <p className="text-xs text-[#705b5d]">
-                          {req.department} · {req.seniority} · {req.location}
-                        </p>
-                      </div>
-                      <span className="text-xs font-semibold text-[#166534]">
-                        {jobPostingState(templates.find(t=>t.id===req.templateId)!)} · {req.openPositions} positions
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#eee5e2] text-xs">
-                      <div>
-                        <p className="text-[#705b5d]">Applicants</p>
-                        <p className="font-display text-base font-bold text-[#281a1c]">
-                          {req.totalCandidates}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[#705b5d]">Shortlisted</p>
-                        <p className="font-display text-base font-bold text-[#aa2630]">
-                          {req.shortlistedCount + req.advancedCount}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[#705b5d]">Avg. Score</p>
-                        <p className="font-display text-base font-bold text-[#281a1c]">
-                          {req.avgScore > 0 ? `${req.avgScore}%` : '—'}
-                        </p>
+                      <div className="requisition-copy">
+                        <h3 className="font-display text-lg font-bold">{req.roleTitle}</h3>
+                        <p className="requisition-meta">{req.department} · {req.seniority} · {req.location}</p>
+                        <div className="requisition-posting-meta">
+                          <span className="requisition-state" data-state={jobPostingState(templates.find(t=>t.id===req.templateId)!)}>{jobPostingState(templates.find(t=>t.id===req.templateId)!)} · {req.openPositions} {req.openPositions===1?'position':'positions'}</span>
+                          <span className="requisition-deadline">{(()=>{const job=templates.find(t=>t.id===req.templateId)!;return (job.postingStartDate?'From '+job.postingStartDate+' · ':'')+(job.applicationDeadline?'Closes '+job.applicationDeadline:'No closing date')})()}</span>
+                        </div>
                       </div>
                     </div>
-                    {(()=>{const job=templates.find(t=>t.id===req.templateId)!;return <div className="requisition-action-grid">
-                      <span className="requisition-deadline text-xs">{job.postingStartDate?'From '+job.postingStartDate+' · ':''}{job.applicationDeadline?'Closes '+job.applicationDeadline:'No closing date'}</span>
-                      <button type="button" className="profile-outline-button" onClick={()=>{setRoleApplicants(true);setProfileId(null);setDirectoryRole(req.templateId);setActiveTab('candidates')}} aria-label={'View applicants for '+req.roleTitle}>View applicants</button><button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(job)}>Edit posting</button>
-                    </div>})()}
+                    <dl className="requisition-stats" aria-label="Application statistics">
+                      <div><dt>Applicants</dt><dd>{req.totalCandidates}</dd></div>
+                      <div><dt>Shortlisted</dt><dd>{req.shortlistedCount + req.advancedCount}</dd></div>
+                      <div><dt>Avg. score</dt><dd>{req.avgScore > 0 ? `${req.avgScore}%` : '—'}</dd></div>
+                    </dl>
+                    <div className="requisition-actions">
+                      <button type="button" className="profile-outline-button" onClick={()=>{setRoleApplicants(true);setProfileId(null);setDirectoryRole(req.templateId);setActiveTab('candidates')}} aria-label={'View applicants for '+req.roleTitle}>View applicants</button>
+                      <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(templates.find(t=>t.id===req.templateId)!)}>Edit posting</button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -631,9 +598,7 @@ export function CompanyDashboardPage() {
 
           {activeTab === 'candidates' && (
             <section className="candidate-directory space-y-5">
-              <header><h1 className="font-display text-2xl font-bold">All candidates</h1>
-                <p className="mt-1 text-sm">Select a candidate to review their application, interview and notes.</p>
-              </header>
+              <WorkspacePageHeading section="candidates" title="All candidates" description="Select a candidate to review their application, interview and notes."/>
               {roleApplicants&&<button type="button" className="profile-text-button" onClick={()=>{setProfileId(null);setRoleApplicants(false);setActiveTab('jobs');}}>← Back to jobs</button>}
               <div className="candidate-review-layout" data-open={false} data-full={roleApplicants}>
                 <div className="candidate-review-list"><CandidateTable candidates={candidates} templates={templates} roleFilter={directoryRole}
@@ -650,7 +615,7 @@ export function CompanyDashboardPage() {
 
           {activeTab === 'interviews' && <RecruiterInterviews templates={templates} candidates={candidates} onSchedule={scheduleInterview} onReview={openProfile} preview={import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token==='preview-recruiter'}/>}
 
-          {(activeTab==='reports'||activeTab==='insights')&&<section className="space-y-5"><nav className="candidate-directory-tabs" aria-label="Reports and insights"><button type="button" aria-pressed={activeTab==='reports'&&reportView==='reports'} onClick={()=>{setActiveTab('reports');setReportView('reports')}}>Reports</button><button type="button" aria-pressed={activeTab==='insights'||reportView==='insights'} onClick={()=>{setActiveTab('reports');setReportView('insights')}}>Hiring insights</button></nav>{activeTab==='insights'||reportView==='insights'?<RecruiterDashboardCanvas candidates={candidates} visibleCandidates={filteredCandidates} requisitions={requisitions} onReview={id=>openProfile(id,document.activeElement as HTMLElement)} onViewAll={()=>setActiveTab('candidates')}/>:<HiringReports candidates={candidates} templates={templates} onReview={openProfile}/>}</section>}
+          {(activeTab==='reports'||activeTab==='insights')&&<section className="space-y-5"><WorkspacePageHeading section="reports" title="Reports &amp; insights" description="Application activity and hiring performance in one place."/><nav className="candidate-directory-tabs" aria-label="Reports and insights"><button type="button" aria-pressed={activeTab==='reports'&&reportView==='reports'} onClick={()=>{setActiveTab('reports');setReportView('reports')}}>Reports</button><button type="button" aria-pressed={activeTab==='insights'||reportView==='insights'} onClick={()=>{setActiveTab('reports');setReportView('insights')}}>Hiring insights</button></nav>{activeTab==='insights'||reportView==='insights'?<RecruiterDashboardCanvas candidates={candidates} visibleCandidates={filteredCandidates} requisitions={requisitions} onReview={id=>openProfile(id,document.activeElement as HTMLElement)} onViewAll={()=>setActiveTab('candidates')}/>:<HiringReports candidates={candidates} templates={templates} onReview={openProfile}/>}</section>}
 
           {activeTab === 'profile' && (
             <ProfileSummary onEdit={section => { setSettingsSection(section); setActiveTab('settings'); }} />

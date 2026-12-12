@@ -20,7 +20,6 @@ export function HiringReports({candidates,templates,onReview}:{candidates:Candid
  const hired=records.filter(c=>c.status==='Hired').length;
  const reviewed=new Set(allRounds.map(r=>r.applicationId)).size;
  return <section className="hiring-reports">
-  <header className="workspace-page-heading"><div><h1>Hiring reports</h1><p>Application outcomes and recorded interview results.</p></div></header>
   <div className="hiring-report-filters"><label>Job role<SelectDropdown ariaLabel="Job role" value={role} onChange={v=>{setRole(v);setRound('all')}} options={[{value:'all',label:'All roles'},...Array.from(roles,([value,label])=>({value,label}))]}/></label><label>Interview results<SelectDropdown ariaLabel="Interview results" value={round} onChange={setRound} options={[{value:'all',label:'All rounds'},...roundOptions.map(n=>({value:String(n),label:'Round '+n}))]}/></label>{(role!=='all'||round!=='all')&&<button type="button" className="profile-outline-button" onClick={()=>{setRole('all');setRound('all');}}>Clear filters</button>}</div>
   <div className="workspace-metrics">{[['Applications',records.length],['Interviewed applicants',reviewed],['Completed rounds',rounds.length],['Hired',hired],['Average recorded score',percent(meanScore(rounds.map(r=>r.overallScore)))]] .map(([label,value])=><div className="workspace-metric" key={label}><p className="workspace-metric-label">{label}</p><p className="workspace-metric-value">{value}</p></div>)}</div>
   <div className="workspace-report-grid">

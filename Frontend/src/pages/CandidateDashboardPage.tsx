@@ -1,3 +1,4 @@
+import { WorkspacePageHeading } from '../components/dashboard/WorkspacePageHeading';
 import { GoogleConnectedAccount } from "../components/profile/GoogleConnectedAccount";
 import { CandidateInterviews } from '../components/dashboard/CandidateInterviews';
 import { WorkspaceOverview } from '../components/dashboard/WorkspaceOverview';
@@ -730,7 +731,7 @@ export function CandidateDashboardPage() {
           ) : (
             <>
               {activeTab === 'dashboard' && <section className="space-y-5">
-                <header className="workspace-page-heading"><div><h1>Dashboard</h1><p>Explore opportunities, track your applications, and prepare for upcoming interviews.</p></div></header>
+                <WorkspacePageHeading section="dashboard" title="Dashboard" description="Explore opportunities, track your applications, and prepare for upcoming interviews."/>
                 <WorkspaceOverview
                   featured={[
                     { id:'browse', title:'Browse jobs', metric:templates.filter(job => jobPostingState(job)==='active').length, detail:'Open roles you can explore.', overview: appliedJobs.length ? `${appliedJobs.length} roles applied to` : 'Start with an open role that fits your skills.', action:'Find jobs', image:overviewIllustration, onOpen:() => setActiveTab('browse') },

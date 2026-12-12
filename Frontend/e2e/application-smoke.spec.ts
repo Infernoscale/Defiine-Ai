@@ -54,7 +54,7 @@ test('candidate uses shared login, retains session, reviews and submits an appli
 test('recruiter uses shared login and accesses reports and security settings',async({page})=>{
  await login(page,'browser-hr@example.test','company');
  await page.goto('/company?tab=reports');
- await expect(page.getByRole('heading',{name:'Hiring reports'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Reports & insights'})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Completed interview rounds'})).toBeVisible();
  await page.goto('/company?tab=settings&section=security');
  await expect(page.getByRole('heading',{name:'Connected accounts'})).toBeVisible();
