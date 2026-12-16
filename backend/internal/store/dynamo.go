@@ -20,21 +20,26 @@ import (
 )
 
 const (
-	defaultDynamoTable  = "defineai_state"
-	defaultDynamoRegion = "ap-south-1"
+	defaultDynamoTable          = "defineai_companies"
+	defaultDynamoUsersTable     = "defineai_users"
+	defaultDynamoCompaniesTable = "defineai_companies"
+	defaultDynamoRegion         = "ap-south-1"
 )
 
 // DynamoConfig configures optional AWS DynamoDB persistence for Store.
 type DynamoConfig struct {
-	TableName       string
-	Region          string
-	AccessKeyID     string
-	SecretAccessKey string
+	TableName          string
+	UsersTableName     string
+	CompaniesTableName string
+	Region             string
+	AccessKeyID        string
+	SecretAccessKey    string
+	SessionToken       string
 }
 
 // Enabled reports whether DynamoDB persistence is configured.
 func (c DynamoConfig) Enabled() bool {
-	return strings.TrimSpace(c.TableName) != "" &&
+	return (strings.TrimSpace(c.TableName) != "" || (strings.TrimSpace(c.UsersTableName) != "" && strings.TrimSpace(c.CompaniesTableName) != "")) &&
 		strings.TrimSpace(c.Region) != "" &&
 		strings.TrimSpace(c.AccessKeyID) != "" &&
 		strings.TrimSpace(c.SecretAccessKey) != ""
@@ -48,9 +53,20 @@ func LoadDynamoConfig() DynamoConfig {
 		return DynamoConfig{}
 	}
 
+	usersTable := strings.TrimSpace(os.Getenv("DYNAMODB_USERS_TABLE"))
+	if usersTable == "" {
+		usersTable = defaultDynamoUsersTable
+	}
+	companiesTable := strings.TrimSpace(os.Getenv("DYNAMODB_COMPANIES_TABLE"))
+	if companiesTable == "" {
+		companiesTable = strings.TrimSpace(os.Getenv("DYNAMODB_TABLE"))
+	}
+	if companiesTable == "" {
+		companiesTable = defaultDynamoCompaniesTable
+	}
 	table := strings.TrimSpace(os.Getenv("DYNAMODB_TABLE"))
 	if table == "" {
-		table = defaultDynamoTable
+		table = companiesTable
 	}
 	region := strings.TrimSpace(os.Getenv("AWS_REGION"))
 	if region == "" {
@@ -64,10 +80,13 @@ func LoadDynamoConfig() DynamoConfig {
 	secret := strings.TrimSpace(os.Getenv("AWS_SECRET_ACCESS_KEY"))
 	if keyID != "" && secret != "" {
 		return DynamoConfig{
-			TableName:       table,
-			Region:          region,
-			AccessKeyID:     keyID,
-			SecretAccessKey: secret,
+			TableName:          table,
+			UsersTableName:     usersTable,
+			CompaniesTableName: companiesTable,
+			Region:             region,
+			AccessKeyID:        keyID,
+			SecretAccessKey:    secret,
+			SessionToken:       strings.TrimSpace(os.Getenv("AWS_SESSION_TOKEN")),
 		}
 	}
 
@@ -111,10 +130,12 @@ func LoadDynamoConfig() DynamoConfig {
 		}
 		if csvKey != "" && csvSecret != "" {
 			return DynamoConfig{
-				TableName:       table,
-				Region:          region,
-				AccessKeyID:     csvKey,
-				SecretAccessKey: csvSecret,
+				TableName:          table,
+				UsersTableName:     usersTable,
+				CompaniesTableName: companiesTable,
+				Region:             region,
+				AccessKeyID:        csvKey,
+				SecretAccessKey:    csvSecret,
 			}
 		}
 	}
@@ -133,35 +154,57 @@ func loadCustomCABundlePEM() []byte {
 	return nil
 }
 
-// DynamoBackend persists Store snapshots in an AWS DynamoDB table (pk/sk schema).
+// DynamoBackend persists Store snapshots and per-role user/company records in AWS DynamoDB.
 type DynamoBackend struct {
-	client    *dynamodb.Client
-	tableName string
-	region    string
+	client         *dynamodb.Client
+	tableName      string
+	usersTable     string
+	companiesTable string
+	region         string
 }
 
-// NewDynamoBackend constructs a DynamoDB persistence backend from cfg.
-func NewDynamoBackend(ctx context.Context, cfg DynamoConfig) (*DynamoBackend, error) {
+// LoadAWSConfig shares the existing AWS credentials, region and custom CA
+// configuration with both DynamoDB and private S3 storage.
+func LoadAWSConfig(ctx context.Context, cfg DynamoConfig) (aws.Config, error) {
 	if !cfg.Enabled() {
-		return nil, errors.New("dynamodb config is incomplete")
+		return aws.Config{}, errors.New("AWS configuration is incomplete")
 	}
 	opts := []func(*config.LoadOptions) error{
 		config.WithRegion(cfg.Region),
 		config.WithCredentialsProvider(
-			credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, ""),
+			credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, cfg.SessionToken),
 		),
 	}
 	if pemData := loadCustomCABundlePEM(); len(pemData) > 0 {
 		opts = append(opts, config.WithCustomCABundle(bytes.NewReader(pemData)))
 	}
-	awsCfg, err := config.LoadDefaultConfig(ctx, opts...)
+	return config.LoadDefaultConfig(ctx, opts...)
+}
+
+// NewDynamoBackend constructs a DynamoDB persistence backend from cfg.
+func NewDynamoBackend(ctx context.Context, cfg DynamoConfig) (*DynamoBackend, error) {
+	awsCfg, err := LoadAWSConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("load aws config: %w", err)
 	}
+	usersTbl := cfg.UsersTableName
+	if usersTbl == "" {
+		usersTbl = cfg.TableName
+	}
+	companiesTbl := cfg.CompaniesTableName
+	if companiesTbl == "" {
+		companiesTbl = cfg.TableName
+	}
+	snapshotTable := strings.TrimSpace(cfg.TableName)
+	if snapshotTable == "" {
+		snapshotTable = companiesTbl
+	}
 	return &DynamoBackend{
-		client:    dynamodb.NewFromConfig(awsCfg),
-		tableName: cfg.TableName,
-		region:    cfg.Region,
+		client:         dynamodb.NewFromConfig(awsCfg),
+		tableName:      snapshotTable,
+		usersTable:     usersTbl,
+		companiesTable: companiesTbl,
+		region:         cfg.Region,
 	}, nil
 }
 
@@ -209,5 +252,66 @@ func (d *DynamoBackend) SaveSnapshot(ctx context.Context, snap snapshot) error {
 			"templates": &types.AttributeValueMemberN{Value: fmt.Sprintf("%d", len(snap.Templates))},
 		},
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	batches := map[string][]types.WriteRequest{}
+	for _, u := range snap.Users {
+		provider := strings.TrimSpace(u.AuthProvider)
+		if provider == "" {
+			provider = "define"
+		}
+		tbl := d.usersTable
+		pkVal := "USER#" + u.ID
+		if u.Role == "recruiter" {
+			tbl = d.companiesTable
+			pkVal = "COMPANY#" + u.ID
+		}
+		item := map[string]types.AttributeValue{
+			"pk":                  &types.AttributeValueMemberS{Value: pkVal},
+			"sk":                  &types.AttributeValueMemberS{Value: "ACCOUNT"},
+			"id":                  &types.AttributeValueMemberS{Value: u.ID},
+			"name":                &types.AttributeValueMemberS{Value: u.Name},
+			"email":               &types.AttributeValueMemberS{Value: strings.ToLower(strings.TrimSpace(u.Email))},
+			"role":                &types.AttributeValueMemberS{Value: u.Role},
+			"authProvider":        &types.AttributeValueMemberS{Value: provider},
+			"verificationPending": &types.AttributeValueMemberBOOL{Value: u.VerificationPending},
+			"createdAt":           &types.AttributeValueMemberS{Value: u.CreatedAt},
+			"updatedAt":           &types.AttributeValueMemberS{Value: now},
+		}
+		if strings.TrimSpace(u.Company) != "" {
+			item["companyName"] = &types.AttributeValueMemberS{Value: u.Company}
+		}
+		batches[tbl] = append(batches[tbl], types.WriteRequest{
+			PutRequest: &types.PutRequest{Item: item},
+		})
+	}
+	for tbl, reqs := range batches {
+		for start := 0; start < len(reqs); start += 25 {
+			end := start + 25
+			if end > len(reqs) {
+				end = len(reqs)
+			}
+			pending := map[string][]types.WriteRequest{tbl: reqs[start:end]}
+			for attempt := 0; len(pending[tbl]) > 0; attempt++ {
+				if attempt == 6 {
+					return fmt.Errorf("DynamoDB still has %d unprocessed account writes", len(pending[tbl]))
+				}
+				if attempt > 0 {
+					select {
+					case <-ctx.Done():
+						return ctx.Err()
+					case <-time.After(25 * time.Millisecond << (attempt - 1)):
+					}
+				}
+				out, batchErr := d.client.BatchWriteItem(ctx, &dynamodb.BatchWriteItemInput{RequestItems: pending})
+				if batchErr != nil {
+					return batchErr
+				}
+				pending = out.UnprocessedItems
+			}
+		}
+	}
+	return nil
 }

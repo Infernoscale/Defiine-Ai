@@ -17,9 +17,8 @@ import {
   registerUser,
   startGitHubOAuth,
   startGoogleOAuth,
-  updateCompanyProfile,
 } from '../api/client';
-import type { AuthUser, CompanyProfile, UserRole } from '../types/domain';
+import type { AuthUser, UserRole } from '../types/domain';
 
 export const AUTH_TOKEN_STORAGE_KEY = 'defineai_auth_token_v1';
 
@@ -30,13 +29,16 @@ interface AuthContextValue {
   token: string | null;
   isAuthenticated: boolean;
   isAuthLoading: boolean;
+  sessionError: string | null;
+  retrySession: () => void;
+  refreshSession: () => Promise<AuthUser | null>;
   isAuthModalOpen: boolean;
   authModalMode: AuthModalMode;
   openAuthModal: (mode?: AuthModalMode) => void;
   closeAuthModal: () => void;
   setAuthModalMode: (mode: AuthModalMode) => void;
-  login: (email: string, password: string, role?: UserRole) => Promise<AuthUser>;
-  loginWithOAuth: (provider: 'google' | 'github', role: UserRole) => Promise<AuthUser | null>;
+  login: (email: string, password: string) => Promise<AuthUser>;
+  loginWithOAuth: (provider: 'google' | 'github', role: UserRole|'existing') => Promise<AuthUser | null>;
   completeGoogleOAuth: (code: string, state: string) => Promise<AuthUser>;
   completeGitHubOAuth: (code: string, state: string) => Promise<AuthUser>;
   register: (payload: {
@@ -46,16 +48,19 @@ interface AuthContextValue {
     role: UserRole;
     company?: string;
   }) => Promise<AuthUser>;
-  saveCompanyProfile: (profile: CompanyProfile) => Promise<AuthUser>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function tokenStorage() {
+  return import.meta.env.VITE_APPROVED_PREVIEW === 'true' ? window.sessionStorage : window.localStorage;
+}
+
 function readStoredToken(): string | null {
   if (typeof window === 'undefined' || !window.localStorage) return null;
   try {
-    return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+    return tokenStorage().getItem(AUTH_TOKEN_STORAGE_KEY);
   } catch {
     return null;
   }
@@ -65,9 +70,9 @@ function writeStoredToken(token: string | null): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
     if (token) {
-      window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+      tokenStorage().setItem(AUTH_TOKEN_STORAGE_KEY, token);
     } else {
-      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      tokenStorage().removeItem(AUTH_TOKEN_STORAGE_KEY);
     }
   } catch {
     // Ignore storage errors
@@ -81,39 +86,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('login');
 
-  useEffect(() => {
-    let cancelled = false;
-    const stored = readStoredToken();
-    if (!stored) {
-      setIsAuthLoading(false);
-      return;
+  const [sessionError,setSessionError]=useState<string|null>(null);
+  const [sessionRevision,setSessionRevision]=useState(0);
+  const retrySession=useCallback(()=>{setSessionError(null);setSessionRevision(x=>x+1);},[]);
+  const refreshSession=useCallback(async()=>{
+    const stored=readStoredToken();
+    if(!stored)return null;
+    try {
+      const {user:next}=await fetchCurrentUser(stored);
+      if(readStoredToken()===stored){setUser(next);setToken(stored);setSessionError(null);}
+      return next;
+    }catch(err){
+      if(err instanceof ApiError&&err.status===401&&readStoredToken()===stored){writeStoredToken(null);setToken(null);setUser(null);}
+      throw err;
     }
-
-    fetchCurrentUser(stored)
-      .then((res) => {
-        if (!cancelled) {
-          setUser(res.user);
-          setToken(stored);
-        }
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        if (err instanceof ApiError && err.status === 401) {
-          writeStoredToken(null);
-          setToken(null);
-          setUser(null);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsAuthLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  },[]);
+  useEffect(() => {
+    let cancelled=false;
+    const stored=readStoredToken();
+    if(!stored){setIsAuthLoading(false);setUser(null);setToken(null);return;}
+    setIsAuthLoading(true);setSessionError(null);
+    fetchCurrentUser(stored).then(res=>{
+      if(!cancelled&&readStoredToken()===stored){setUser(res.user);setToken(stored);}
+    }).catch(err=>{
+      if(cancelled||readStoredToken()!==stored)return;
+      if(err instanceof ApiError&&err.status===401){writeStoredToken(null);setToken(null);setUser(null);}
+      else setSessionError('Unable to restore your session. Your sign-in is saved; please retry when the connection returns.');
+    }).finally(()=>{if(!cancelled)setIsAuthLoading(false);});
+    return()=>{cancelled=true;};
+  },[sessionRevision]);
+  useEffect(()=>{
+    const onStorage=(e:StorageEvent)=>{if(e.key===AUTH_TOKEN_STORAGE_KEY){setIsAuthLoading(Boolean(readStoredToken()));setUser(null);setToken(readStoredToken());retrySession();}};
+    const onPageShow=(e:PageTransitionEvent)=>{if(e.persisted){setIsAuthLoading(Boolean(readStoredToken()));setUser(null);setToken(readStoredToken());retrySession();}};
+    window.addEventListener('storage',onStorage);
+    window.addEventListener('pageshow',onPageShow);
+    return()=>{window.removeEventListener('storage',onStorage);window.removeEventListener('pageshow',onPageShow);};
+  },[retrySession]);
 
   const openAuthModal = useCallback((mode: AuthModalMode = 'login') => {
     setAuthModalMode(mode);
@@ -124,16 +132,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsAuthModalOpen(false);
   }, []);
 
-  const login = useCallback(async (email: string, password: string, role?: UserRole) => {
-    const res = await loginUser({ email, password, role });
+  const login = useCallback(async (email: string, password: string) => {
+    const res = await loginUser({ email, password });
     writeStoredToken(res.token);
     setToken(res.token);
     setUser(res.user);
+    setSessionError(null);
+    setIsAuthLoading(false);
     return res.user;
   }, []);
 
   const loginWithOAuth = useCallback(
-    async (provider: 'google' | 'github', role: UserRole): Promise<AuthUser | null> => {
+    async (provider: 'google' | 'github', role: UserRole|'existing'): Promise<AuthUser | null> => {
+      try { sessionStorage.removeItem('defineai_google_link_state');sessionStorage.removeItem('defineai_github_link_state'); } catch { /* storage unavailable */ }
       if (provider === 'google') {
         const start = await startGoogleOAuth(role);
         if (start.configured && start.authUrl) {
@@ -158,6 +169,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return null;
         }
       }
+      if(role==='existing')throw new Error('This sign-in provider is not configured.');
       const res = await oauthLoginUser({ provider, role });
       writeStoredToken(res.token);
       setToken(res.token);
@@ -172,6 +184,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     writeStoredToken(res.token);
     setToken(res.token);
     setUser(res.user);
+    setSessionError(null);
+    setIsAuthLoading(false);
     return res.user;
   }, []);
 
@@ -180,6 +194,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     writeStoredToken(res.token);
     setToken(res.token);
     setUser(res.user);
+    setSessionError(null);
+    setIsAuthLoading(false);
     return res.user;
   }, []);
 
@@ -214,24 +230,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [token]);
 
-  const saveCompanyProfile = useCallback(
-    async (profile: CompanyProfile): Promise<AuthUser> => {
-      if (!token) {
-        throw new Error('You must be signed in to save company details.');
-      }
-      const res = await updateCompanyProfile(token, profile);
-      setUser(res.user);
-      return res.user;
-    },
-    [token]
-  );
-
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       token,
       isAuthenticated: Boolean(user && token),
       isAuthLoading,
+      sessionError, retrySession, refreshSession,
       isAuthModalOpen,
       authModalMode,
       openAuthModal,
@@ -242,13 +247,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       completeGoogleOAuth,
       completeGitHubOAuth,
       register,
-      saveCompanyProfile,
       logout,
     }),
     [
       user,
       token,
       isAuthLoading,
+      sessionError, retrySession, refreshSession,
       isAuthModalOpen,
       authModalMode,
       openAuthModal,
@@ -258,7 +263,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       completeGoogleOAuth,
       completeGitHubOAuth,
       register,
-      saveCompanyProfile,
       logout,
     ]
   );

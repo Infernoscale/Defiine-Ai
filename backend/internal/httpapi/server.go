@@ -8,12 +8,22 @@ import (
 	"time"
 
 	"defineai-backend/internal/store"
+ "defineai-backend/internal/profile"
+ "defineai-backend/internal/mailer"
+ "defineai-backend/internal/workbench"
 )
 
 // Server wires the Define.ai REST JSON API using Go 1.22+ ServeMux routing.
 type Server struct {
 	store            *store.Store
-	s3               *store.S3Backend
+ profiles *profile.Service
+ resetMailer mailer.ResetSender
+ verificationMailer mailer.VerificationSender
+ invitationMailer mailer.InterviewInvitationSender
+ applicationMailer mailer.ApplicationNoticeSender
+ requireVerification bool
+ workbench *workbench.Service
+ resetRequests resetLimiter
 	strictAuth       bool
 	corsOrigin       string
 	googleOAuth      GoogleOAuthConfig
@@ -24,12 +34,18 @@ type Server struct {
 
 // Config configures the HTTP API server.
 type Config struct {
+ Profiles *profile.Service
+ ResetMailer mailer.ResetSender
+ VerificationMailer mailer.VerificationSender
+ InvitationMailer mailer.InterviewInvitationSender
+ ApplicationMailer mailer.ApplicationNoticeSender
+ RequireVerification bool
+ Workbench *workbench.Service
 	StrictAuth       bool
 	CORSOrigin       string
 	GoogleOAuth      GoogleOAuthConfig
 	GitHubOAuth      GitHubOAuthConfig
 	OAuthStateSecret string
-	S3               *store.S3Backend
 }
 
 // NewServer constructs a configured HTTP API handler.
@@ -41,7 +57,9 @@ func NewServer(st *store.Store, cfg Config) *Server {
 	}
 	s := &Server{
 		store:            st,
-		s3:               cfg.S3,
+ profiles: cfg.Profiles,
+ resetMailer: cfg.ResetMailer,
+ applicationMailer:cfg.ApplicationMailer, invitationMailer:cfg.InvitationMailer, verificationMailer:cfg.VerificationMailer, requireVerification:cfg.RequireVerification, workbench:cfg.Workbench,
 		strictAuth:       cfg.StrictAuth,
 		corsOrigin:       cfg.CORSOrigin,
 		googleOAuth:      cfg.GoogleOAuth,
@@ -68,11 +86,42 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/auth/oauth", s.handleOAuth)
 	s.mux.HandleFunc("GET /api/auth/google/start", s.handleGoogleOAuthStart)
 	s.mux.HandleFunc("POST /api/auth/google/callback", s.handleGoogleOAuthCallback)
+ s.mux.HandleFunc("POST /api/auth/google/link",s.handleGoogleLinkStart)
 	s.mux.HandleFunc("GET /api/auth/github/start", s.handleGitHubOAuthStart)
+ s.mux.HandleFunc("POST /api/auth/github/link",s.handleGitHubLinkStart)
 	s.mux.HandleFunc("POST /api/auth/github/callback", s.handleGitHubOAuthCallback)
 	s.mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	s.mux.HandleFunc("GET /api/auth/me", s.handleMe)
-	s.mux.HandleFunc("PUT /api/auth/company-profile", s.handleUpdateCompanyProfile)
+ s.mux.HandleFunc("POST /api/auth/verification/resend",s.handleResendVerification)
+ s.mux.HandleFunc("POST /api/auth/verification/otp",s.handleVerifyOTP)
+ s.mux.HandleFunc("POST /api/auth/verification/link",s.handleVerifyLink)
+ s.mux.HandleFunc("POST /api/auth/verification/cancel",s.handleCancelVerification)
+ s.mux.HandleFunc("POST /api/auth/password-reset/request",s.handlePasswordResetRequest)
+ s.mux.HandleFunc("POST /api/auth/password-reset/confirm",s.handlePasswordResetConfirm)
+ s.mux.HandleFunc("POST /api/auth/password/create",s.handleCreateGooglePassword)
+
+ // Authenticated role-specific account profile and private files.
+ // Standalone AI workbench routes are intentionally not registered.
+ s.mux.HandleFunc("GET /api/profile",s.handleProfile)
+ s.mux.HandleFunc("PUT /api/profile",s.handleUpdateProfile)
+ s.mux.HandleFunc("PUT /api/profile/files/{kind}",s.handleUploadProfileFile)
+ s.mux.HandleFunc("GET /api/profile/files/{kind}",s.handleDownloadProfileFile)
+ s.mux.HandleFunc("GET /api/profile/files/{kind}/url",s.handleProfileFileURL)
+ s.mux.HandleFunc("DELETE /api/profile/files/{kind}",s.handleDeleteProfileFile)
+ s.mux.HandleFunc("GET /api/profile/resume-json", s.handleGetResumeJSON)
+ s.mux.HandleFunc("PUT /api/profile/resume-json", s.handlePutResumeJSON)
+
+	s.mux.HandleFunc("GET /api/candidate/applications",s.handleMyApplications)
+ s.mux.HandleFunc("POST /api/candidate/applications",s.handleApplyForJob)
+ s.mux.HandleFunc("GET /api/notifications/read",s.handleNotificationRead)
+ s.mux.HandleFunc("PUT /api/notifications/read",s.handleMarkNotificationsRead)
+ s.mux.HandleFunc("GET /api/candidate/job-activity",s.handleJobActivity)
+ s.mux.HandleFunc("GET /api/candidate/jobs/{id}/company",s.handleJobCompany)
+ s.mux.HandleFunc("GET /api/candidate/jobs/{id}/company/logo",s.handleJobCompanyLogo)
+ s.mux.HandleFunc("GET /api/jobs/{id}/images/{slot}",s.handleJobImage)
+ s.mux.HandleFunc("PUT /api/recruiter/jobs/{id}/images/{slot}",s.handleUploadJobImage)
+ s.mux.HandleFunc("DELETE /api/recruiter/jobs/{id}/images/{slot}",s.handleDeleteJobImage)
+ s.mux.HandleFunc("PUT /api/candidate/job-activity/{id}",s.handleUpdateJobActivity)
 
 	// Public Templates
 	s.mux.HandleFunc("GET /api/templates", s.handleListTemplates)
@@ -90,7 +139,12 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/recruiter/requisitions", s.handleCreateOrUpdateRequisition)
 	s.mux.HandleFunc("PATCH /api/recruiter/requisitions/{id}", s.handlePatchRequisition)
 	s.mux.HandleFunc("GET /api/recruiter/candidates", s.handleListCandidates)
+ s.mux.HandleFunc("GET /api/recruiter/candidates/{id}/career-profile", s.handleRecruiterCareerProfile)
+ s.mux.HandleFunc("GET /api/recruiter/candidates/{id}/files/{kind}", s.handleRecruiterSharedFile)
 	s.mux.HandleFunc("PATCH /api/recruiter/candidates/{id}", s.handlePatchCandidate)
+ s.mux.HandleFunc("PUT /api/recruiter/candidates/{id}/schedule",s.handleScheduleInterview)
+ s.mux.HandleFunc("GET /api/recruiter/candidates/{id}/session",s.handleRecruiterSession)
+ s.mux.HandleFunc("PUT /api/recruiter/candidates/{id}/session",s.handleRecruiterSessionControl)
 	s.mux.HandleFunc("GET /api/recruiter/scorecards", s.handleListScorecards)
 	s.mux.HandleFunc("POST /api/recruiter/scorecards", s.handleCreateScorecard)
 	s.mux.HandleFunc("GET /api/recruiter/templates", s.handleRecruiterListTemplates)
@@ -98,11 +152,6 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("DELETE /api/recruiter/templates/{id}", s.handleRecruiterDeleteTemplate)
 	s.mux.HandleFunc("PUT /api/recruiter/voice-settings", s.handleUpdateVoiceSettings)
 	s.mux.HandleFunc("POST /api/recruiter/reset", s.handleResetDemo)
-
-	// S3 Media Storage (company logos, candidate logos, resumes, interview recordings)
-	s.mux.HandleFunc("POST /api/media/upload", s.handleMediaUpload)
-	s.mux.HandleFunc("GET /api/media/file", s.handleMediaFile)
-	s.mux.HandleFunc("GET /api/media/list", s.handleMediaList)
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
