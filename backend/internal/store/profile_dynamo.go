@@ -98,12 +98,53 @@ func (d *DynamoBackend) Save(ctx context.Context, userID, role string, p models.
 		item["logoKey"] = &types.AttributeValueMemberS{Value: p.Logo.Key}
 	}
 	if p.Company != nil {
+		if p.Company.Industry != "" {
+			item["industry"] = &types.AttributeValueMemberS{Value: p.Company.Industry}
+		}
 		if p.Company.Location != "" {
 			item["location"] = &types.AttributeValueMemberS{Value: p.Company.Location}
+		}
+		if p.Company.Address != "" {
+			item["address"] = &types.AttributeValueMemberS{Value: p.Company.Address}
 		}
 		if p.Company.Website != "" {
 			item["website"] = &types.AttributeValueMemberS{Value: p.Company.Website}
 		}
+		if p.Company.Size != "" {
+			item["size"] = &types.AttributeValueMemberS{Value: p.Company.Size}
+		}
+		if p.Company.Description != "" {
+			item["description"] = &types.AttributeValueMemberS{Value: p.Company.Description}
+		}
+	}
+	if p.Candidate != nil {
+		if p.Candidate.Headline != "" {
+			item["headline"] = &types.AttributeValueMemberS{Value: p.Candidate.Headline}
+		}
+		if p.Candidate.Location != "" {
+			item["location"] = &types.AttributeValueMemberS{Value: p.Candidate.Location}
+		}
+		if p.Candidate.College != "" {
+			item["college"] = &types.AttributeValueMemberS{Value: p.Candidate.College}
+		}
+		if p.Candidate.Degree != "" {
+			item["degree"] = &types.AttributeValueMemberS{Value: p.Candidate.Degree}
+		}
+		if p.Candidate.School != "" {
+			item["school"] = &types.AttributeValueMemberS{Value: p.Candidate.School}
+		}
+		if p.Candidate.HigherSecondarySchool != "" {
+			item["higherSecondarySchool"] = &types.AttributeValueMemberS{Value: p.Candidate.HigherSecondarySchool}
+		}
+		if p.Candidate.DateOfBirth != "" {
+			item["dateOfBirth"] = &types.AttributeValueMemberS{Value: p.Candidate.DateOfBirth}
+		}
+		if p.Candidate.Address != "" {
+			item["address"] = &types.AttributeValueMemberS{Value: p.Candidate.Address}
+		}
+		item["shareCareerProfile"] = &types.AttributeValueMemberBOOL{Value: p.Candidate.ShareCareerProfile}
+		item["shareLinks"] = &types.AttributeValueMemberBOOL{Value: p.Candidate.ShareLinks}
+		item["shareDocuments"] = &types.AttributeValueMemberBOOL{Value: p.Candidate.ShareDocuments}
 	}
 	_, err = d.client.PutItem(ctx, &dynamodb.PutItemInput{TableName: aws.String(tbl), Item: item})
 	return err

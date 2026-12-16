@@ -20,21 +20,27 @@ import (
 )
 
 const (
-	defaultDynamoTable          = "defineai_companies"
-	defaultDynamoUsersTable     = "defineai_users"
-	defaultDynamoCompaniesTable = "defineai_companies"
-	defaultDynamoRegion         = "ap-south-1"
+	defaultDynamoTable              = "defineai_companies"
+	defaultDynamoUsersTable         = "defineai_users"
+	defaultDynamoCompaniesTable     = "defineai_companies"
+	defaultDynamoJobsTable          = "defineai_jobs"
+	defaultDynamoApplicationsTable  = "defineai_applications"
+	defaultDynamoInterviewsTable    = "defineai_interviews"
+	defaultDynamoRegion             = "ap-south-1"
 )
 
 // DynamoConfig configures optional AWS DynamoDB persistence for Store.
 type DynamoConfig struct {
-	TableName          string
-	UsersTableName     string
-	CompaniesTableName string
-	Region             string
-	AccessKeyID        string
-	SecretAccessKey    string
-	SessionToken       string
+	TableName             string
+	UsersTableName        string
+	CompaniesTableName    string
+	JobsTableName         string
+	ApplicationsTableName string
+	InterviewsTableName   string
+	Region                string
+	AccessKeyID           string
+	SecretAccessKey       string
+	SessionToken          string
 }
 
 // Enabled reports whether DynamoDB persistence is configured.
@@ -68,6 +74,18 @@ func LoadDynamoConfig() DynamoConfig {
 	if table == "" {
 		table = companiesTable
 	}
+	jobsTable := strings.TrimSpace(os.Getenv("DYNAMODB_JOBS_TABLE"))
+	if jobsTable == "" {
+		jobsTable = defaultDynamoJobsTable
+	}
+	applicationsTable := strings.TrimSpace(os.Getenv("DYNAMODB_APPLICATIONS_TABLE"))
+	if applicationsTable == "" {
+		applicationsTable = defaultDynamoApplicationsTable
+	}
+	interviewsTable := strings.TrimSpace(os.Getenv("DYNAMODB_INTERVIEWS_TABLE"))
+	if interviewsTable == "" {
+		interviewsTable = defaultDynamoInterviewsTable
+	}
 	region := strings.TrimSpace(os.Getenv("AWS_REGION"))
 	if region == "" {
 		region = strings.TrimSpace(os.Getenv("AWS_DEFAULT_REGION"))
@@ -80,13 +98,16 @@ func LoadDynamoConfig() DynamoConfig {
 	secret := strings.TrimSpace(os.Getenv("AWS_SECRET_ACCESS_KEY"))
 	if keyID != "" && secret != "" {
 		return DynamoConfig{
-			TableName:          table,
-			UsersTableName:     usersTable,
-			CompaniesTableName: companiesTable,
-			Region:             region,
-			AccessKeyID:        keyID,
-			SecretAccessKey:    secret,
-			SessionToken:       strings.TrimSpace(os.Getenv("AWS_SESSION_TOKEN")),
+			TableName:             table,
+			UsersTableName:        usersTable,
+			CompaniesTableName:    companiesTable,
+			JobsTableName:         jobsTable,
+			ApplicationsTableName: applicationsTable,
+			InterviewsTableName:   interviewsTable,
+			Region:                region,
+			AccessKeyID:           keyID,
+			SecretAccessKey:       secret,
+			SessionToken:          strings.TrimSpace(os.Getenv("AWS_SESSION_TOKEN")),
 		}
 	}
 
@@ -130,12 +151,15 @@ func LoadDynamoConfig() DynamoConfig {
 		}
 		if csvKey != "" && csvSecret != "" {
 			return DynamoConfig{
-				TableName:          table,
-				UsersTableName:     usersTable,
-				CompaniesTableName: companiesTable,
-				Region:             region,
-				AccessKeyID:        csvKey,
-				SecretAccessKey:    csvSecret,
+				TableName:             table,
+				UsersTableName:        usersTable,
+				CompaniesTableName:    companiesTable,
+				JobsTableName:         jobsTable,
+				ApplicationsTableName: applicationsTable,
+				InterviewsTableName:   interviewsTable,
+				Region:                region,
+				AccessKeyID:           csvKey,
+				SecretAccessKey:       csvSecret,
 			}
 		}
 	}
@@ -156,11 +180,14 @@ func loadCustomCABundlePEM() []byte {
 
 // DynamoBackend persists Store snapshots and per-role user/company records in AWS DynamoDB.
 type DynamoBackend struct {
-	client         *dynamodb.Client
-	tableName      string
-	usersTable     string
-	companiesTable string
-	region         string
+	client            *dynamodb.Client
+	tableName         string
+	usersTable        string
+	companiesTable    string
+	jobsTable         string
+	applicationsTable string
+	interviewsTable   string
+	region            string
 }
 
 // LoadAWSConfig shares the existing AWS credentials, region and custom CA
@@ -199,12 +226,27 @@ func NewDynamoBackend(ctx context.Context, cfg DynamoConfig) (*DynamoBackend, er
 	if snapshotTable == "" {
 		snapshotTable = companiesTbl
 	}
+	jobsTbl := strings.TrimSpace(cfg.JobsTableName)
+	if jobsTbl == "" {
+		jobsTbl = defaultDynamoJobsTable
+	}
+	appsTbl := strings.TrimSpace(cfg.ApplicationsTableName)
+	if appsTbl == "" {
+		appsTbl = defaultDynamoApplicationsTable
+	}
+	ivsTbl := strings.TrimSpace(cfg.InterviewsTableName)
+	if ivsTbl == "" {
+		ivsTbl = defaultDynamoInterviewsTable
+	}
 	return &DynamoBackend{
-		client:         dynamodb.NewFromConfig(awsCfg),
-		tableName:      snapshotTable,
-		usersTable:     usersTbl,
-		companiesTable: companiesTbl,
-		region:         cfg.Region,
+		client:            dynamodb.NewFromConfig(awsCfg),
+		tableName:         snapshotTable,
+		usersTable:        usersTbl,
+		companiesTable:    companiesTbl,
+		jobsTable:         jobsTbl,
+		applicationsTable: appsTbl,
+		interviewsTable:   ivsTbl,
+		region:            cfg.Region,
 	}, nil
 }
 
@@ -255,6 +297,19 @@ func (d *DynamoBackend) SaveSnapshot(ctx context.Context, snap snapshot) error {
 	if err != nil {
 		return err
 	}
+	return d.ProjectTables(ctx, snap)
+}
+
+func nonEmpty(val, fallback string) string {
+	if s := strings.TrimSpace(val); s != "" {
+		return s
+	}
+	return fallback
+}
+
+// ProjectTables projects users, jobs, applications, and interviews from snap into
+// their dedicated DynamoDB tables.
+func (d *DynamoBackend) ProjectTables(ctx context.Context, snap snapshot) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	batches := map[string][]types.WriteRequest{}
 	for _, u := range snap.Users {
@@ -286,6 +341,107 @@ func (d *DynamoBackend) SaveSnapshot(ctx context.Context, snap snapshot) error {
 		batches[tbl] = append(batches[tbl], types.WriteRequest{
 			PutRequest: &types.PutRequest{Item: item},
 		})
+	}
+
+	if d.jobsTable != "" {
+		for _, j := range snap.Templates {
+			raw, _ := json.Marshal(j)
+			status := "Open"
+			if j.Closed {
+				status = "Closed"
+			} else if j.Draft {
+				status = "Draft"
+			}
+			item := map[string]types.AttributeValue{
+				"pk":             &types.AttributeValueMemberS{Value: "JOB#" + j.ID},
+				"sk":             &types.AttributeValueMemberS{Value: "META"},
+				"id":             &types.AttributeValueMemberS{Value: j.ID},
+				"postedBy":       &types.AttributeValueMemberS{Value: nonEmpty(j.HiringOwnerID, "system")},
+				"title":          &types.AttributeValueMemberS{Value: j.RoleTitle},
+				"department":     &types.AttributeValueMemberS{Value: j.Department},
+				"seniority":      &types.AttributeValueMemberS{Value: j.Seniority},
+				"location":       &types.AttributeValueMemberS{Value: j.Location},
+				"workMode":       &types.AttributeValueMemberS{Value: j.WorkMode},
+				"employmentType": &types.AttributeValueMemberS{Value: j.EmploymentType},
+				"experience":     &types.AttributeValueMemberS{Value: j.ExperienceRequired},
+				"salaryCurrency": &types.AttributeValueMemberS{Value: j.SalaryCurrency},
+				"salaryMin":      &types.AttributeValueMemberN{Value: fmt.Sprintf("%d", j.SalaryMin)},
+				"salaryMax":      &types.AttributeValueMemberN{Value: fmt.Sprintf("%d", j.SalaryMax)},
+				"openings":       &types.AttributeValueMemberN{Value: fmt.Sprintf("%d", j.OpenPositions)},
+				"deadline":       &types.AttributeValueMemberS{Value: j.ApplicationDeadline},
+				"status":         &types.AttributeValueMemberS{Value: status},
+				"draft":          &types.AttributeValueMemberBOOL{Value: j.Draft},
+				"closed":         &types.AttributeValueMemberBOOL{Value: j.Closed},
+				"createdAt":      &types.AttributeValueMemberS{Value: nonEmpty(j.PostingStartDate, now)},
+				"updatedAt":      &types.AttributeValueMemberS{Value: now},
+				"payload":        &types.AttributeValueMemberS{Value: string(raw)},
+			}
+			batches[d.jobsTable] = append(batches[d.jobsTable], types.WriteRequest{
+				PutRequest: &types.PutRequest{Item: item},
+			})
+		}
+	}
+
+	if d.applicationsTable != "" {
+		for _, c := range snap.Candidates {
+			raw, _ := json.Marshal(c)
+			item := map[string]types.AttributeValue{
+				"pk":             &types.AttributeValueMemberS{Value: "APP#" + c.ID},
+				"sk":             &types.AttributeValueMemberS{Value: "META"},
+				"id":             &types.AttributeValueMemberS{Value: c.ID},
+				"jobId":          &types.AttributeValueMemberS{Value: nonEmpty(c.RoleID, "unknown")},
+				"candidateId":    &types.AttributeValueMemberS{Value: nonEmpty(c.ApplicantID, nonEmpty(c.Email, c.ID))},
+				"hiringOwnerId":  &types.AttributeValueMemberS{Value: nonEmpty(c.HiringOwnerID, "system")},
+				"candidateName":  &types.AttributeValueMemberS{Value: c.Name},
+				"candidateEmail": &types.AttributeValueMemberS{Value: strings.ToLower(strings.TrimSpace(c.Email))},
+				"roleTitle":      &types.AttributeValueMemberS{Value: c.RoleTitle},
+				"overallScore":   &types.AttributeValueMemberN{Value: fmt.Sprintf("%d", c.OverallScore)},
+				"interviewRound": &types.AttributeValueMemberN{Value: fmt.Sprintf("%d", c.InterviewRound)},
+				"status":         &types.AttributeValueMemberS{Value: nonEmpty(c.Status, "Applied")},
+				"summary":        &types.AttributeValueMemberS{Value: c.Summary},
+				"recruiterNotes": &types.AttributeValueMemberS{Value: c.RecruiterNotes},
+				"createdAt":      &types.AttributeValueMemberS{Value: nonEmpty(c.AppliedAt, now)},
+				"updatedAt":      &types.AttributeValueMemberS{Value: now},
+				"payload":        &types.AttributeValueMemberS{Value: string(raw)},
+			}
+			batches[d.applicationsTable] = append(batches[d.applicationsTable], types.WriteRequest{
+				PutRequest: &types.PutRequest{Item: item},
+			})
+		}
+	}
+
+	if d.interviewsTable != "" {
+		appOwner := map[string]string{}
+		for _, c := range snap.Candidates {
+			appOwner[c.ID] = c.HiringOwnerID
+		}
+		for _, iv := range snap.Interviews {
+			raw, _ := json.Marshal(iv)
+			appID := nonEmpty(iv.ApplicationID, nonEmpty(iv.CandidateRecordID, iv.ID))
+			companyID := nonEmpty(appOwner[appID], "system")
+			item := map[string]types.AttributeValue{
+				"pk":             &types.AttributeValueMemberS{Value: "INT#" + iv.ID},
+				"sk":             &types.AttributeValueMemberS{Value: "META"},
+				"id":             &types.AttributeValueMemberS{Value: iv.ID},
+				"applicationId":  &types.AttributeValueMemberS{Value: appID},
+				"jobId":          &types.AttributeValueMemberS{Value: nonEmpty(iv.RoleID, "unknown")},
+				"candidateId":    &types.AttributeValueMemberS{Value: nonEmpty(iv.UserID, nonEmpty(iv.CandidateEmail, iv.ID))},
+				"companyId":      &types.AttributeValueMemberS{Value: companyID},
+				"candidateName":  &types.AttributeValueMemberS{Value: iv.CandidateName},
+				"candidateEmail": &types.AttributeValueMemberS{Value: strings.ToLower(strings.TrimSpace(iv.CandidateEmail))},
+				"roleTitle":      &types.AttributeValueMemberS{Value: iv.RoleTitle},
+				"date":           &types.AttributeValueMemberS{Value: nonEmpty(iv.StartedAt, now)},
+				"status":         &types.AttributeValueMemberS{Value: nonEmpty(iv.Status, "InProgress")},
+				"questionNumber": &types.AttributeValueMemberN{Value: fmt.Sprintf("%d", iv.CurrentQuestionIndex)},
+				"totalQuestions": &types.AttributeValueMemberN{Value: fmt.Sprintf("%d", len(iv.Turns))},
+				"completedAt":    &types.AttributeValueMemberS{Value: iv.CompletedAt},
+				"updatedAt":      &types.AttributeValueMemberS{Value: now},
+				"payload":        &types.AttributeValueMemberS{Value: string(raw)},
+			}
+			batches[d.interviewsTable] = append(batches[d.interviewsTable], types.WriteRequest{
+				PutRequest: &types.PutRequest{Item: item},
+			})
+		}
 	}
 	for tbl, reqs := range batches {
 		for start := 0; start < len(reqs); start += 25 {

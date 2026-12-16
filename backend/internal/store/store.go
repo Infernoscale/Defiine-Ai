@@ -98,6 +98,7 @@ func NewWithDynamo(dataFile, envAuthSecret string, dynamoCfg DynamoConfig) (*Sto
 				s.authSecret = sec
 			}
 			_ = s.persistLocalLocked(s.buildSnapshotLocked())
+			_ = s.dynamo.ProjectTables(ctx, s.buildSnapshotLocked())
 			return s, nil
 		}
 		if !errors.Is(err, ErrNotFound) {
