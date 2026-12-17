@@ -1,14 +1,20 @@
 package httpapi
 
 import (
+ "bytes"
  "encoding/json"
+ "io"
+ "mime/multipart"
  "net/http"
+ "net/http/httptest"
  "path/filepath"
  "testing"
  "strings"
  "time"
  "defineai-backend/internal/models"
+ "defineai-backend/internal/profile"
  "defineai-backend/internal/store"
+ "defineai-backend/internal/workbench"
 )
 
 func TestCandidateApplicationAndSchedule(t *testing.T) {
@@ -123,4 +129,162 @@ func TestMultipleInterviewRoundsPreserveHistory(t *testing.T){
  if r.Code!=200||strings.Contains(r.Body.String(),"private integrity note")||strings.Contains(r.Body.String(),"I built and tested an API.")||!strings.Contains(r.Body.String(),"\"previousRounds\""){t.Fatalf("unsafe candidate history %d %s",r.Code,r.Body.String())}
  if _,err=st.RespondInterview(next.ID,"Round two response.","tts",20);err!=nil{t.Fatal(err)}
  _,final,_,_,err:=st.CompleteInterview(next.ID,"",nil,true);if err!=nil||final.ID!=app.ID||len(final.PreviousRounds)!=1||final.InterviewRound!=2{t.Fatalf("second round failed %+v %v",final,err)}
+}
+
+func TestApplicationATSScreeningThreshold(t *testing.T) {
+ root := t.TempDir()
+ st, err := store.New(filepath.Join(root, "ats.json"), "ats-secret-key")
+ if err != nil {
+  t.Fatal(err)
+ }
+ repo, err := profile.NewDiskRepository(filepath.Join(root, "profiles"))
+ if err != nil {
+  t.Fatal(err)
+ }
+ blobs, err := profile.NewDiskBlobs(filepath.Join(root, "files"))
+ if err != nil {
+  t.Fatal(err)
+ }
+ profiles := profile.NewService(repo, blobs)
+
+ var nextScore float64 = 82.5
+ atsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+  if r.URL.Path != "/api/ats/match" || r.Method != http.MethodPost {
+   t.Fatalf("unexpected ATS request: %s %s", r.Method, r.URL.Path)
+  }
+  if err := r.ParseMultipartForm(1 << 20); err != nil {
+   t.Fatal(err)
+  }
+  jobText := r.FormValue("job_text")
+  if !strings.Contains(jobText, "Go Backend Engineer") || !strings.Contains(jobText, "Kubernetes") {
+   t.Fatalf("job description missing expected fields: %q", jobText)
+  }
+  file, _, err := r.FormFile("resume_file")
+  if err != nil {
+   t.Fatal(err)
+  }
+  defer file.Close()
+  content, err := io.ReadAll(file)
+  if err != nil || string(content) != "%PDF-resume-bytes" {
+   t.Fatalf("unexpected resume bytes: %q %v", content, err)
+  }
+  w.Header().Set("Content-Type", "application/json")
+  _ = json.NewEncoder(w).Encode(map[string]any{
+   "status": "success",
+   "ats_score": map[string]any{
+    "overall_score":           nextScore,
+    "matched_required_skills": []string{"Go"},
+    "missing_required_skills": []string{"Kubernetes"},
+   },
+   "resume_data": map[string]any{
+    "full_name": "Candidate",
+    "skills":    []string{"Go"},
+   },
+  })
+ }))
+ defer atsServer.Close()
+
+ h := NewServer(st, Config{
+  StrictAuth: true,
+  Profiles:   profiles,
+  Workbench:  workbench.NewService(atsServer.URL, ""),
+ }).Handler()
+
+ register := func(name, email, role string) string {
+  r := doJSON(t, h, http.MethodPost, "/api/auth/register", "", map[string]string{
+   "name": name, "email": email, "password": "TestPassword123!", "role": role, "company": "Test Co",
+  })
+  if r.Code != http.StatusCreated {
+   t.Fatalf("register: %d %s", r.Code, r.Body.String())
+  }
+  var auth struct{ Token string `json:"token"` }
+  if err := json.Unmarshal(r.Body.Bytes(), &auth); err != nil {
+   t.Fatal(err)
+  }
+  return auth.Token
+ }
+
+ hr := register("HR", "ats-hr@example.test", "recruiter")
+ candPass := register("Passing Candidate", "pass@example.test", "candidate")
+ candFail := register("Failing Candidate", "fail@example.test", "candidate")
+
+ created := doJSON(t, h, http.MethodPost, "/api/recruiter/templates", hr, models.InterviewTemplate{
+  RoleTitle:      "Go Backend Engineer",
+  RequiredSkills: []string{"Go", "Kubernetes"},
+  Description:    "Build microservices in Go.",
+  OpenPositions:  1,
+  Questions:      []models.InterviewQuestion{{Prompt: "Describe a Go service"}},
+ })
+ var jobResult struct{ Template models.InterviewTemplate }
+ if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &jobResult) != nil {
+  t.Fatalf("job create: %d %s", created.Code, created.Body.String())
+ }
+ job := jobResult.Template
+
+ // Applying without a resume uploaded must fail with missing_resume.
+ noResume := doJSON(t, h, http.MethodPost, "/api/candidate/applications", candPass, map[string]string{"roleId": job.ID})
+ if noResume.Code != http.StatusBadRequest || !strings.Contains(noResume.Body.String(), "missing_resume") {
+  t.Fatalf("expected missing_resume 400, got %d %s", noResume.Code, noResume.Body.String())
+ }
+
+ uploadResume := func(token string) {
+  var body bytes.Buffer
+  writer := multipart.NewWriter(&body)
+  part, err := writer.CreateFormFile("file", "resume.pdf")
+  if err != nil {
+   t.Fatal(err)
+  }
+  if _, err := part.Write([]byte("%PDF-resume-bytes")); err != nil {
+   t.Fatal(err)
+  }
+  _ = writer.Close()
+  req := httptest.NewRequest(http.MethodPut, "/api/profile/files/resume", &body)
+  req.Header.Set("Content-Type", writer.FormDataContentType())
+  req.Header.Set("Authorization", "Bearer "+token)
+  rec := httptest.NewRecorder()
+  h.ServeHTTP(rec, req)
+  if rec.Code != http.StatusOK {
+   t.Fatalf("upload resume: %d %s", rec.Code, rec.Body.String())
+  }
+ }
+
+ uploadResume(candPass)
+ uploadResume(candFail)
+
+ // Score >= 75 -> Shortlisted (accepted for interview).
+ nextScore = 82.5
+ passResp := doJSON(t, h, http.MethodPost, "/api/candidate/applications", candPass, map[string]string{"roleId": job.ID})
+ if passResp.Code != http.StatusCreated {
+  t.Fatalf("pass apply: %d %s", passResp.Code, passResp.Body.String())
+ }
+ var passOut struct{ Candidate models.CandidateRecord `json:"candidate"` }
+ if err := json.Unmarshal(passResp.Body.Bytes(), &passOut); err != nil {
+  t.Fatal(err)
+ }
+ if passOut.Candidate.Status != "Shortlisted" || passOut.Candidate.ATSScore == nil || *passOut.Candidate.ATSScore != 82.5 || passOut.Candidate.ATSDecision != "accepted" {
+  t.Fatalf("expected Shortlisted with 82.5 ATS score, got %+v", passOut.Candidate)
+ }
+
+ // Score < 75 -> Rejected.
+ nextScore = 64.0
+ failResp := doJSON(t, h, http.MethodPost, "/api/candidate/applications", candFail, map[string]string{"roleId": job.ID})
+ if failResp.Code != http.StatusCreated {
+  t.Fatalf("fail apply: %d %s", failResp.Code, failResp.Body.String())
+ }
+ var failOut struct{ Candidate models.CandidateRecord `json:"candidate"` }
+ if err := json.Unmarshal(failResp.Body.Bytes(), &failOut); err != nil {
+  t.Fatal(err)
+ }
+ if failOut.Candidate.Status != "Rejected" || failOut.Candidate.ATSScore == nil || *failOut.Candidate.ATSScore != 64.0 || failOut.Candidate.ATSDecision != "rejected" {
+  t.Fatalf("expected Rejected with 64.0 ATS score, got %+v", failOut.Candidate)
+ }
+
+ // Shortlisted candidate can be scheduled for interview; rejected candidate cannot.
+ schedule := models.InterviewSchedule{StartsAt: time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339), DurationMinutes: 35}
+ if r := doJSON(t, h, http.MethodPut, "/api/recruiter/candidates/"+passOut.Candidate.ID+"/schedule", hr, schedule); r.Code != http.StatusOK {
+  t.Fatalf("schedule shortlisted: %d %s", r.Code, r.Body.String())
+ }
+ if r := doJSON(t, h, http.MethodPut, "/api/recruiter/candidates/"+failOut.Candidate.ID+"/schedule", hr, schedule); r.Code != http.StatusNotFound {
+  t.Fatalf("rejected candidate should not be schedulable, got %d %s", r.Code, r.Body.String())
+ }
 }

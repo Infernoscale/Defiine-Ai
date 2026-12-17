@@ -3,13 +3,45 @@ package store
 import (
 	"defineai-backend/internal/auth"
 	"defineai-backend/internal/models"
+	"fmt"
 	"strings"
 	"time"
 )
 
+// ActiveJob returns the job template if it exists and is currently accepting applications.
+func (s *Store) ActiveJob(roleID string) (models.InterviewTemplate, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	now := time.Now()
+	for _, tpl := range s.templates {
+		if tpl.ID == roleID && JobPostingState(tpl, now) == "active" {
+			return tpl, true
+		}
+	}
+	return models.InterviewTemplate{}, false
+}
+
+// FindApplication returns an existing application for the given applicant and role.
+func (s *Store) FindApplication(userID, roleID string) (models.CandidateRecord, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, c := range s.candidates {
+		if c.RoleID == roleID && c.ApplicantID == userID {
+			return c, true
+		}
+	}
+	return models.CandidateRecord{}, false
+}
+
 // ApplyForJob creates a single application using the authenticated identity.
 // The same record is visible to the recruiting workflow and the applicant.
 func (s *Store) ApplyForJob(user models.User, roleID string) (models.CandidateRecord, bool, error) {
+	return s.ApplyForJobWithATS(user, roleID, nil)
+}
+
+// ApplyForJobWithATS creates a single application and applies optional ATS screening results.
+// When screening is provided, scores >= 75 shortlist the candidate for interview; scores < 75 reject.
+func (s *Store) ApplyForJobWithATS(user models.User, roleID string, screening *models.ATSScreening) (models.CandidateRecord, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var job *models.InterviewTemplate
@@ -27,8 +59,53 @@ func (s *Store) ApplyForJob(user models.User, roleID string) (models.CandidateRe
 			return c, false, nil
 		}
 	}
-	rec := models.CandidateRecord{ApplicantID: user.ID, HiringOwnerID: job.HiringOwnerID, ID: auth.GenerateRandomID("cand"), Name: user.Name, Email: user.Email, RoleID: roleID, RoleTitle: job.RoleTitle, AppliedAt: time.Now().UTC().Format(time.RFC3339), Status: "New", Summary: "Application received. Interview pending.", Strengths: []string{}, Improvements: []string{}, Transcript: []models.TranscriptTurn{}}
-	rec.Events=[]models.ApplicationEvent{{Kind:"applied",At:rec.AppliedAt}}
+	now := time.Now().UTC().Format(time.RFC3339)
+	rec := models.CandidateRecord{
+		ApplicantID:   user.ID,
+		HiringOwnerID: job.HiringOwnerID,
+		ID:            auth.GenerateRandomID("cand"),
+		Name:          user.Name,
+		Email:         user.Email,
+		RoleID:        roleID,
+		RoleTitle:     job.RoleTitle,
+		AppliedAt:     now,
+		Status:        "New",
+		Summary:       "Application received. Interview pending.",
+		Strengths:     []string{},
+		Improvements:  []string{},
+		Transcript:    []models.TranscriptTurn{},
+	}
+	rec.Events = []models.ApplicationEvent{{Kind: "applied", At: now}}
+	if screening != nil {
+		score := screening.Score
+		rec.ATSScore = &score
+		rec.ATSMatchedSkills = append([]string(nil), screening.MatchedSkills...)
+		rec.ATSMissingSkills = append([]string(nil), screening.MissingSkills...)
+		rec.ATSRecommendations = append([]string(nil), screening.Recommendations...)
+		if screening.ScreenedAt != "" {
+			rec.ATSScreenedAt = screening.ScreenedAt
+		} else {
+			rec.ATSScreenedAt = now
+		}
+		if score >= 75 {
+			rec.Status = "Shortlisted"
+			rec.ATSDecision = "accepted"
+			rec.Summary = fmt.Sprintf("ATS match score: %.1f/100 (threshold 75). Accepted for interview.", score)
+		} else {
+			rec.Status = "Rejected"
+			rec.ATSDecision = "rejected"
+			rec.Summary = fmt.Sprintf("ATS match score: %.1f/100 (threshold 75). Below interview threshold.", score)
+		}
+		if len(screening.MatchedSkills) > 0 {
+			rec.Strengths = append([]string(nil), screening.MatchedSkills...)
+		}
+		if len(screening.MissingSkills) > 0 {
+			rec.Improvements = append([]string(nil), screening.MissingSkills...)
+		} else if len(screening.Recommendations) > 0 {
+			rec.Improvements = append([]string(nil), screening.Recommendations...)
+		}
+		rec.Events = append(rec.Events, models.ApplicationEvent{Kind: "status", At: now, Status: rec.Status})
+	}
 	previous := s.candidates
 	s.candidates = append([]models.CandidateRecord{rec}, s.candidates...)
 	if err := s.persistLocked(); err != nil {

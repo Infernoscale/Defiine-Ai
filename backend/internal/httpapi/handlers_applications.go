@@ -1,9 +1,13 @@
 package httpapi
 
 import (
+ "bytes"
  "errors"
  "context"
  "defineai-backend/internal/mailer"
+ "defineai-backend/internal/profile"
+ "defineai-backend/internal/workbench"
+ "io"
  "net/http"
  "strings"
  "time"
@@ -17,7 +21,17 @@ func applicantRecord(c models.CandidateRecord) models.CandidateRecord {
  rounds:=append([]models.InterviewRoundResult(nil),c.PreviousRounds...)
  for i:=range rounds{rounds[i].Scores=models.CompetencyScores{};rounds[i].Summary="Interview completed.";rounds[i].Strengths=nil;rounds[i].Improvements=nil;rounds[i].IntegrityNote="";rounds[i].Transcript=nil};c.PreviousRounds=rounds
  c.RecruiterNotes=""; c.IntegrityNote=""; c.Strengths=nil; c.Improvements=nil; c.Transcript=[]models.TranscriptTurn{}; c.Scores=models.CompetencyScores{}
- if c.InterviewedAt != "" { c.Summary="Interview completed. Check the current application status for updates." } else { c.Summary="Application received. Interview pending." }
+ if c.InterviewedAt != "" {
+  c.Summary="Interview completed. Check the current application status for updates."
+ } else if c.ATSScore != nil {
+  if c.Status == "Shortlisted" {
+   c.Summary="ATS screening passed. Accepted for interview."
+  } else {
+   c.Summary="ATS screening score did not meet the interview threshold (75)."
+  }
+ } else {
+  c.Summary="Application received. Interview pending."
+ }
  return c
 }
 func (s *Server) candidateUser(w http.ResponseWriter,r *http.Request)(*models.User,bool){
@@ -27,7 +41,71 @@ func (s *Server) handleMyApplications(w http.ResponseWriter,r *http.Request){
  user,ok:=s.candidateUser(w,r);if !ok{return}; records:=s.store.MyApplications(user.Email,user.ID);for i:=range records{records[i]=applicantRecord(records[i])};writeJSON(w,http.StatusOK,map[string]any{"candidates":records})
 }
 func (s *Server) handleApplyForJob(w http.ResponseWriter,r *http.Request){
- user,ok:=s.candidateUser(w,r);if !ok{return};var request struct{RoleID string `json:"roleId"`};if decodeJSON(r,&request)!=nil||strings.TrimSpace(request.RoleID)=="" {writeError(w,http.StatusBadRequest,"invalid_application","Choose an open role.");return};record,created,err:=s.store.ApplyForJob(*user,request.RoleID);if errors.Is(err,store.ErrNotFound){writeError(w,http.StatusNotFound,"role_not_available","This job is not accepting applications.");return};if err!=nil{writeError(w,http.StatusInternalServerError,"application_failed","Could not save the application.");return};status:=http.StatusOK;delivery:="not_needed";if created{status=http.StatusCreated;delivery=s.sendApplicationNotice(r,user.Email,record.RoleTitle,"submitted")};writeJSON(w,status,map[string]any{"candidate":applicantRecord(record),"emailDelivery":delivery})
+ user,ok:=s.candidateUser(w,r);if !ok{return}
+ var request struct{RoleID string `json:"roleId"`}
+ if decodeJSON(r,&request)!=nil||strings.TrimSpace(request.RoleID)=="" {writeError(w,http.StatusBadRequest,"invalid_application","Choose an open role.");return}
+ if existing, found := s.store.FindApplication(user.ID, request.RoleID); found {
+  writeJSON(w, http.StatusOK, map[string]any{"candidate": applicantRecord(existing), "emailDelivery": "not_needed"})
+  return
+ }
+ job, active := s.store.ActiveJob(request.RoleID)
+ if !active {
+  writeError(w, http.StatusNotFound, "role_not_available", "This job is not accepting applications.")
+  return
+ }
+ var screening *models.ATSScreening
+ if s.workbench != nil && s.workbench.HasATS() && s.profiles != nil {
+  meta, saved, openErr := s.profiles.Open(r.Context(), *user, "resume")
+  if openErr != nil {
+   if errors.Is(openErr, profile.ErrNotFound) {
+    writeError(w, http.StatusBadRequest, "missing_resume", "Upload your resume in your profile before applying.")
+    return
+   }
+   profileError(w, openErr)
+   return
+  }
+  data, readErr := io.ReadAll(io.LimitReader(saved, profile.MaxResumeBytes+1))
+  _ = saved.Close()
+  if readErr != nil || int64(len(data)) > profile.MaxResumeBytes {
+   writeError(w, http.StatusBadRequest, "invalid_file", "Choose a supported resume file no larger than 10 MB.")
+   return
+  }
+  jobText := workbench.FormatJobDescription(job)
+  atsRes, atsErr := s.workbench.Analyze(r.Context(), "ats", bytes.NewReader(data), meta.Name, jobText)
+  if atsErr != nil {
+   workbenchError(w, atsErr)
+   return
+  }
+  if atsRes.Score == nil {
+   workbenchError(w, workbench.ErrUpstream)
+   return
+  }
+  decision := "rejected"
+  if *atsRes.Score >= workbench.ATSInterviewThreshold {
+   decision = "accepted"
+  }
+  screening = &models.ATSScreening{
+   Score:           *atsRes.Score,
+   Decision:        decision,
+   MatchedSkills:   atsRes.MatchedSkills,
+   MissingSkills:   atsRes.MissingSkills,
+   Recommendations: atsRes.Recommendations,
+   ScreenedAt:      time.Now().UTC().Format(time.RFC3339),
+  }
+ }
+ record,created,err:=s.store.ApplyForJobWithATS(*user,request.RoleID,screening)
+ if errors.Is(err,store.ErrNotFound){writeError(w,http.StatusNotFound,"role_not_available","This job is not accepting applications.");return}
+ if err!=nil{writeError(w,http.StatusInternalServerError,"application_failed","Could not save the application.");return}
+ status:=http.StatusOK;delivery:="not_needed"
+ if created{
+  status=http.StatusCreated
+  noticeStatus := "submitted"
+  if record.ATSScore != nil {
+   noticeStatus = record.Status
+  }
+  delivery=s.sendApplicationNotice(r,user.Email,record.RoleTitle,noticeStatus)
+ }
+ writeJSON(w,status,map[string]any{"candidate":applicantRecord(record),"emailDelivery":delivery})
 }
 
 func (s *Server) handleScheduleInterview(w http.ResponseWriter,r *http.Request){

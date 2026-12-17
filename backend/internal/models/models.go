@@ -50,6 +50,15 @@ type ApplicationEvent struct {
  StartsAt string `json:"startsAt,omitempty"`
 }
 
+type ATSScreening struct {
+	Score           float64  `json:"score"`
+	Decision        string   `json:"decision"`
+	MatchedSkills   []string `json:"matchedSkills,omitempty"`
+	MissingSkills   []string `json:"missingSkills,omitempty"`
+	Recommendations []string `json:"recommendations,omitempty"`
+	ScreenedAt      string   `json:"screenedAt"`
+}
+
 type CandidateRecord struct {
  ReminderAttemptedAt string `json:"reminderAttemptedAt,omitempty"`
  ReminderDelivery string `json:"reminderDelivery,omitempty"`
@@ -69,6 +78,12 @@ type CandidateRecord struct {
  InterviewSchedule *InterviewSchedule `json:"interviewSchedule,omitempty"`
 	Status          string           `json:"status"`
 	OverallScore    int              `json:"overallScore"`
+	ATSScore           *float64 `json:"atsScore,omitempty"`
+	ATSDecision        string   `json:"atsDecision,omitempty"`
+	ATSMatchedSkills   []string `json:"atsMatchedSkills,omitempty"`
+	ATSMissingSkills   []string `json:"atsMissingSkills,omitempty"`
+	ATSRecommendations []string `json:"atsRecommendations,omitempty"`
+	ATSScreenedAt      string   `json:"atsScreenedAt,omitempty"`
 	Scores          CompetencyScores `json:"scores"`
 	Summary         string           `json:"summary"`
 	Strengths       []string         `json:"strengths"`

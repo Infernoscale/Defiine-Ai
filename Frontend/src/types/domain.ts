@@ -53,6 +53,12 @@ export interface CandidateRecord {
   interviewSchedule?: InterviewSchedule;
   status: CandidateStatus;
   overallScore: number;
+  atsScore?: number;
+  atsDecision?: string;
+  atsMatchedSkills?: string[];
+  atsMissingSkills?: string[];
+  atsRecommendations?: string[];
+  atsScreenedAt?: string;
   scores: CompetencyScores;
   summary: string;
   strengths: string[];

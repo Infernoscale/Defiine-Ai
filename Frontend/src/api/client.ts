@@ -223,7 +223,8 @@ export function fetchMyApplications(token: string): Promise<{ candidates: Candid
 }
 export type ApplicationEmailDelivery='sent'|'failed'|'unavailable'|'not_needed'|'preview';
 export function submitApplication(token: string, roleId: string): Promise<{ candidate: CandidateRecord;emailDelivery?:ApplicationEmailDelivery }> {
-  return requestJSON('/api/candidate/applications', { token, method: 'POST', body: JSON.stringify({roleId}),timeoutMs:30000 });
+  // ATS submission includes JD/resume extraction and optional semantic scoring.
+  return requestJSON('/api/candidate/applications', { token, method: 'POST', body: JSON.stringify({roleId}),timeoutMs:310000 });
 }
 
 export async function fetchRecruiterDashboard(token?: string | null): Promise<{
@@ -416,7 +417,8 @@ export interface ResumeAnalysis {
 }
 export const analyzeResume = (token:string,kind:'extract'|'ats',file:File|null,description:string) => {
  const body=new FormData();if(file)body.append('file',file);if(description)body.append('description',description);
- return requestJSON<ResumeAnalysis>('/api/workbench/'+kind,{method:'POST',token,body,timeoutMs:40000});
+ // The ATS service may run extraction plus embedding/reranking remotely.
+ return requestJSON<ResumeAnalysis>('/api/workbench/'+kind,{method:'POST',token,body,timeoutMs:55000});
 };
 export const runAgentTurn = (token:string,role:string,turns:{speaker:'agent'|'user';text:string}[]) => requestJSON<{reply:string;completed?:boolean}>('/api/workbench/agent',{method:'POST',token,timeoutMs:40000,body:JSON.stringify({role,turns})});
 

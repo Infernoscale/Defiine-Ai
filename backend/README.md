@@ -58,7 +58,7 @@ go run ./cmd/server
 
 The matching frontend uses VITE_API_BASE_URL to target this service; build without VITE_APPROVED_PREVIEW for real connections. The hosted visual preview intentionally uses sample data and never uploads or sends email. Go test execution must be performed in a Go-enabled environment; this source change was not compiled in the preview workspace because no Go toolchain was available.
 
-## Account verification and disabled AI workbench
+## Account verification and AI workbench integration
 
 New native email registrations require SMTP verification in the server entrypoint.
 Both OTP and link are hashed, single-use and expire two hours after signup.
@@ -70,8 +70,28 @@ Production configuration requires SMTP and a real HTTPS PUBLIC_APP_URL.
 
 The standalone resume extraction, ATS matching and interview practice-agent tools
 are removed from both workspace menus. Their adapter source is retained for a future
-separate integration, but `/api/workbench/{kind}` is not registered and no AI
-microservice environment settings are needed for this release. Normal private
+separate integration. `/api/workbench/{kind}` is registered only for authenticated
+application users and proxies to the headless FastAPI service; it never exposes
+the ATS service or its API key to a browser.
+
+Set these values in `backend/.env` to enable it:
+
+```dotenv
+# Base URL of the headless FastAPI ATS/extraction server (no endpoint suffix).
+AI_ATS_URL=http://127.0.0.1:8000
+# Maximum time for resume/JD extraction plus ATS scoring.
+AI_ATS_TIMEOUT_SECONDS=300
+# Optional, separate interview-agent endpoint.
+INTERVIEW_AGENT_URL=
+```
+
+The adapter sends `POST /api/workbench/extract` to FastAPI's
+`POST /api/extract/resume`, and `POST /api/workbench/ats` to
+`POST /api/ats/match`. The FastAPI endpoints are normal unauthenticated service
+endpoints; the Go adapter forwards only the uploaded resume and job text, applies
+the configurable `AI_ATS_TIMEOUT_SECONDS` upstream timeout, and rejects non-JSON, oversized, redirect, or
+invalid-score responses. The extractor must implement the endpoint contract in the project
+plan (including `resume_data` and `ats_score.overall_score`). The normal private
 resume upload, applications, interview scheduling and the existing interview room
 are retained. The Support form uses the existing `POST /api/contact` endpoint
 to persist requests; no support notification email is automatically sent.

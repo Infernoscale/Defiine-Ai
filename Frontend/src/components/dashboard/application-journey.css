@@ -9,4 +9,5 @@
 /* Keep the status summary as a compact bordered section. */
 .workspace-shell dialog.applied-status-modal[open]{height:fit-content;min-height:0;max-height:calc(100dvh - 24px)}
 .workspace-shell .applied-status-modal .applied-outcome{border:1px solid var(--ws-border,#ddd);border-radius:8px;padding:14px;gap:10px;background:var(--ws-surface,#fff)}
+.ats-screening{margin-top:12px;padding:14px;border:1px solid var(--ws-border,#ddd);border-radius:8px;background:var(--ws-subtle,#f7f7f7)}.ats-screening>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.ats-screening h3{font-size:15px;font-weight:700}.ats-screening strong{font-size:22px;color:#287853}.ats-screening p{font-size:13px;line-height:1.5;margin:8px 0 0}.ats-screening b{font-weight:650}.workspace-shell[data-theme=dark] .ats-screening strong{color:#9ad8af}
 

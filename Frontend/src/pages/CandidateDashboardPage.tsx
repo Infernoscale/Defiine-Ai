@@ -190,8 +190,9 @@ export function CandidateDashboardPage() {
     setApplyError('');
     if(jobPostingState(job)!=='active'){setApplyError('This posting is not accepting applications.');return;}
     setApplyBusy(true);
-    let delivery: string|undefined;
-    try { delivery=(await applyForJob(job, user)).emailDelivery; } catch (error) { setApplyError(error instanceof Error ? error.message : "Could not submit the application."); return; } finally{setApplyBusy(false);}
+    let applied: Awaited<ReturnType<typeof applyForJob>>;
+    try { applied=await applyForJob(job, user); } catch (error) { setApplyError(error instanceof Error ? error.message : "Could not submit the application."); return; } finally{setApplyBusy(false);}
+    const delivery = applied.emailDelivery;
     if (!appliedRoleIds.includes(job.id)) {
       setAppliedRoleIds((prev) => [...prev, job.id]);
       const now = new Date();
@@ -201,7 +202,10 @@ export function CandidateDashboardPage() {
       setAppliedDates((prev) => ({ ...prev, [job.id]: formatted }));
     }
     setSelectedJob(null);setReviewJob(null);setActiveTab('applied');
-    setApplyToast(`Application submitted for "${job.roleTitle}".`+(delivery==="failed"?" Confirmation email failed; your application is saved.":delivery==="unavailable"?" Email confirmation unavailable.":""));
+    const atsNotice = typeof applied.atsScore === 'number'
+      ? ` ATS score: ${Math.round(applied.atsScore)}/100 (${applied.status === 'Shortlisted' ? 'Accepted for interview' : 'Not shortlisted — minimum 75 required'}).`
+      : '';
+    setApplyToast(`Application submitted for "${job.roleTitle}".${atsNotice}`+(delivery==="failed"?" Confirmation email failed; your application is saved.":delivery==="unavailable"?" Email confirmation unavailable.":""));
     setTimeout(() => setApplyToast(null), 3500);
   };
 
