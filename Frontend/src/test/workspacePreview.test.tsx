@@ -47,7 +47,7 @@ it('opens a candidate profile from the directory, closes it and changes the navb
   fireEvent.click(within(panel).getByRole('button',{name:'Interview history',exact:true}));
   expect(within(panel).getByRole('heading',{name:'Interview history'})).toBeInTheDocument();
   fireEvent.click(within(panel).getByRole('button',{name:'Scorecard',exact:true}));
-  expect(within(panel).getByText('Overall score')).toBeInTheDocument();
+  expect(within(panel).getByText('Interview scores will appear after the candidate completes an interview.')).toBeInTheDocument();
   fireEvent.click(within(panel).getByRole('button',{name:'Recruiter notes',exact:true}));
   expect(within(panel).getByLabelText('Recruiter notes')).toBeInTheDocument();
   fireEvent.click(within(panel).getByRole('button',{name:'View profile',exact:true}));
@@ -147,15 +147,15 @@ it.each([
   sessionStorage.setItem('defineai_profile_deferred','usr-demo-'+role+':'+role);
   await openPreview(path,role);
   const support=await screen.findByRole('button',{name:'Support'}, {timeout:5000});
-  const footer=support.closest('.workspace-sidebar-footer')!;
-  expect(within(footer).getByRole('button',{name:'Switch to dark mode'})).toBeInTheDocument();
+  const header=document.querySelector('.workspace-global-header')! as HTMLElement;
+  expect(within(header).getByRole('button',{name:'Switch to dark mode'})).toBeInTheDocument();
   for(const name of ['ATS match','Resume extraction','Interview agent']){
     expect(screen.queryByRole('button',{name})).not.toBeInTheDocument();
   }
   fireEvent.click(support);
   expect(await screen.findByRole('heading',{name:'How can we help?'})).toBeInTheDocument();
-  fireEvent.click(within(footer).getByRole('button',{name:'Switch to dark mode'}));
-  expect(within(footer).getByRole('button',{name:'Switch to light mode'})).toHaveAttribute('aria-pressed','true');
+  fireEvent.click(within(header).getByRole('button',{name:'Switch to dark mode'}));
+  expect(within(header).getByRole('button',{name:'Switch to light mode'})).toHaveAttribute('aria-pressed','true');
   fireEvent.change(screen.getByRole('textbox',{name:'How can we help?'}),{target:{value:'Sample support request for review.'}});
   fireEvent.click(screen.getByRole('button',{name:'Send support request'}));
   expect(await screen.findByText('No real message was sent.')).toBeInTheDocument();

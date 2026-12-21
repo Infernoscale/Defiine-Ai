@@ -77,7 +77,7 @@
   min-height: auto;
   height: 16px;
   margin-top: 3px;
-  accent-color: #a82630;
+  accent-color: #aa2630;
 }
 .career-sharing strong, .career-sharing small { display: block; }
 .profile-editor .profile-grid .career-sharing strong { font-size: 14px; color: var(--account-text); }
@@ -100,6 +100,8 @@
 .career-education p { color: var(--ws-muted, #555); font-size: 13px; }
 .career-review-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 12px;
   padding: 18px;
   color: var(--ws-text, #191919);

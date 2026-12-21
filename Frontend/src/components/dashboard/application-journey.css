@@ -21,24 +21,50 @@
 .workspace-shell .application-status-summary-head h3{margin-top:4px;font-size:18px;font-weight:650;line-height:1.4}
 .workspace-shell .application-status-summary p,.workspace-shell .application-screening-summary p{overflow-wrap:anywhere;margin-top:6px;font-size:13px;line-height:1.55}
 .workspace-shell .application-screening-summary h3{font-size:15px;font-weight:650}
-.workspace-shell .application-screening-summary>header strong{color:var(--ws-text);white-space:nowrap;font-size:25px;font-weight:700}
-.workspace-shell .application-screening-summary>header small{color:var(--ws-muted);font-size:13px;font-weight:500}
+.workspace-shell .application-screening-summary>header strong{color:#087047;white-space:nowrap;font-size:25px;font-weight:700}
+.workspace-shell .application-screening-summary>header strong[data-unavailable=true]{color:var(--ws-muted);font-size:14px;font-weight:600}
+.workspace-shell .application-screening-summary>header small{color:inherit;font-size:13px;font-weight:500}
 .workspace-shell .application-screening-summary[data-decision=accepted]>header strong{color:#087047}
 .workspace-shell .application-screening-summary[data-decision=accepted] .application-screening-track>i{background:#087047}
-.workspace-shell .application-screening-summary[data-decision=rejected]>header strong{color:#ae2533}
-.workspace-shell[data-theme=dark] .application-screening-summary[data-decision=accepted]>header strong{color:#81dfb2}
-.workspace-shell[data-theme=dark] .application-screening-summary[data-decision=rejected]>header strong{color:#ff989f}
+.workspace-shell[data-theme=dark] .application-screening-summary>header strong:not([data-unavailable=true]){color:#81dfb2}
 .workspace-shell .application-screening-track{background:var(--ws-subtle);border-radius:10px;height:7px;margin-top:12px;overflow:hidden}
-.workspace-shell .application-screening-track>i{background:#aa2630;border-radius:10px;height:100%;display:block}
+.workspace-shell .application-screening-track>i{background:#087047;border-radius:10px;height:100%;display:block}
+.workspace-shell .application-screening-summary[data-decision=rejected] .application-screening-track>i{background:#aa2630}
 .workspace-shell .revised-application-status .application-journey{border-top:0;margin:0;padding:4px 0 0}
-.workspace-shell .revised-application-status .application-journey li{align-items:start;gap:10px;padding:10px 0}
-.workspace-shell .revised-application-status .application-journey li time{color:var(--ws-muted);font-size:12px}
-.workspace-shell .revised-application-status .application-journey li[data-latest=true] .journey-marker{color:#fff;background:#aa2630;border-color:#aa2630}
-.workspace-shell .revised-application-status .application-journey li:not([data-latest=true]) .journey-marker{background:var(--ws-subtle);color:var(--ws-text);border:1px solid var(--ws-border)}
+.workspace-shell .application-journey li{align-items:start;gap:10px;padding:10px 0}
+.workspace-shell .application-journey li time{color:var(--ws-muted);font-size:12px;white-space:nowrap}
+/* Independent states: latest ALWAYS stays solid red with white tick; selected historical is white circle with black tick & outline. */
+.workspace-shell .application-journey li .journey-marker{background:var(--ws-subtle);color:var(--ws-text);border:1px solid var(--ws-border);transition:background-color 150ms ease,color 150ms ease,border-color 150ms ease}
+.workspace-shell .application-journey li[data-selected=true]:not([data-latest=true]) .journey-marker{background:#fff;color:#111;border:1.5px solid #111}
+.workspace-shell .application-journey li[data-latest=true] .journey-marker{color:#fff!important;background:#aa2630!important;border-color:#aa2630!important}
+/* Clean, symmetric timeline hover boundaries (connecting line stays centered on 24px marker). */
+.workspace-shell .application-journey li.journey-selectable{display:block;padding:2px 0;position:relative}
+.workspace-shell .application-journey li.journey-selectable:hover{background:transparent}
+.workspace-shell .application-journey li.journey-selectable:not(:last-child):before{left:24px;top:34px;bottom:-8px;z-index:0}
+.workspace-shell .application-journey .journey-event-btn{position:relative;z-index:1;width:100%;display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:12px;align-items:start;text-align:left;padding:8px 12px;margin:0;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;transition:background-color 150ms ease}
+.workspace-shell .application-journey .journey-event-btn:hover{background:var(--v3-row-hover,var(--ws-subtle,#f4f4f4))}
+.workspace-shell .application-journey .journey-event-btn:focus-visible{outline:2px solid #aa2630;outline-offset:1px}
+.workspace-shell .application-journey li[data-selected=true] .journey-event-btn{background:var(--v3-row-hover,var(--ws-subtle,#f4f4f4))}
+/* Permanently expanded status card — single consistent background, no collapse toggle or header hover split. */
+.workspace-shell .application-status-summary{border:1px solid var(--ws-border);background:var(--ws-surface);border-radius:9px;min-width:0;padding:16px}
+.workspace-shell .application-status-summary-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.workspace-shell .application-status-summary-head span,.workspace-shell .application-status-summary-head time{color:var(--ws-muted);font-size:12px}
+.workspace-shell .application-status-summary-head h3{margin-top:4px;font-size:18px;font-weight:650;line-height:1.4}
+.workspace-shell .application-status-summary p{overflow-wrap:anywhere;margin-top:8px;font-size:13px;line-height:1.55;color:var(--ws-muted)}
+.workspace-shell .application-status-meta{display:grid;gap:4px;margin-top:8px;font-size:13px;color:var(--ws-muted)}
+.workspace-shell .application-status-meta strong{color:var(--ws-text);font-weight:600}
+.workspace-shell[data-theme=dark] .application-journey .journey-event-btn:focus-visible{outline-color:#ff9699}
+/* Completed interview round details dialog */
+.candidate-interview-detail-dialog .applied-modal-body{display:grid;gap:14px;padding:18px 20px}
+.candidate-interview-detail-turn{border:1px solid var(--ws-border);border-radius:8px;padding:12px 14px;display:grid;gap:8px;background:var(--ws-surface)}
+.candidate-interview-detail-turn header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px}
+.candidate-interview-detail-turn p{font-size:13px;line-height:1.5;margin:0}
+.candidate-interview-detail-speaker{font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:0.06em;color:var(--ws-muted)}
 @media(max-width:700px){
  .workspace-shell .revised-application-status .applied-modal-body{gap:12px;padding:14px}
  .workspace-shell .application-status-summary-head{flex-direction:column;gap:6px}
- .workspace-shell .revised-application-status .application-journey li{grid-template-columns:26px minmax(0,1fr);gap:4px 10px}
- .workspace-shell .revised-application-status .application-journey li time{grid-column:2}
+ .workspace-shell .application-journey .journey-event-btn{grid-template-columns:24px minmax(0,1fr);gap:4px 12px}
+ .workspace-shell .application-journey .journey-event-btn time{grid-column:2;text-align:left;white-space:normal}
 }
+@media(prefers-reduced-motion:reduce){.application-journey .journey-event-btn,.workspace-shell .application-journey li .journey-marker{transition:none}}
 

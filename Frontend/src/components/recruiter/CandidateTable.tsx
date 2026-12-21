@@ -60,13 +60,11 @@ export function CandidateTable({ candidates, templates, roleFilter, onRoleFilter
         <div className="candidate-directory-identity">
           <RecordAvatar name={c.name} applicationId={c.id}/>
           <div className="candidate-directory-name">
-            <div className="candidate-pipeline-name">
-              <h2>{c.name}</h2>
-              <span className="candidate-plain-status" data-status={c.status}>{screeningLabel(c) || (c.status === 'Screening passed' ? 'Passed screening' : c.status)}</span>
-            </div>
+            <h2>{c.name}</h2>
             <p>{c.email}</p>
             <p className="candidate-directory-role">{c.roleTitle}</p>
             <div className="candidate-directory-meta">
+              <span className="candidate-plain-status" data-status={c.status}>{screeningLabel(c) || (c.status === 'Screening passed' ? 'Passed screening' : c.status)}</span>
               {typeof c.atsScore === 'number' && <span>ATS {c.atsScore}%</span>}
               {c.interviewedAt && <span>Interview score {c.overallScore}%</span>}
               {c.interviewSchedule && !c.interviewedAt && <span>{readableDate(c.interviewSchedule.startsAt, true)} IST</span>}

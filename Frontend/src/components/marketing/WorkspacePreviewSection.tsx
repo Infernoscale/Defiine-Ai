@@ -5,7 +5,7 @@ import './workspace-preview-section.css';
 import {
   Briefcase,
   CalendarClock,
-  Menu, Moon, Sun, X,
+  Menu, Moon, Pencil, Sun, X,
   Search,
   Users,
 } from 'lucide-react';
@@ -23,8 +23,8 @@ const WORKSPACE_ROWS: Record<
   }
 > = {
   Applicants: {
-    heading: 'All candidates',
-    subtitle: 'Review skills and experience, and create a shortlist.',
+    heading: 'Candidate Pipelines',
+    subtitle: 'Review skills and experience, and manage every candidate stage.',
     columnLabel: 'CANDIDATE',
     rows: [
       {
@@ -100,7 +100,7 @@ const WORKSPACE_ROWS: Record<
 };
 
 const art = { Applicants:editorialAssets.aboutCandidateTracking, Jobs:editorialAssets.aboutJobManagement, Interviews:editorialAssets.aboutInterviewManagement };
-const tabs = [{id:'Applicants',label:'All candidates',icon:Users},{id:'Jobs',label:'Jobs',icon:Briefcase},{id:'Interviews',label:'Interviews',icon:CalendarClock}] as const;
+const tabs = [{id:'Applicants',label:'Candidate Pipelines',icon:Users},{id:'Jobs',label:'Jobs',icon:Briefcase},{id:'Interviews',label:'Interviews',icon:CalendarClock}] as const;
 type SampleRow = (typeof WORKSPACE_ROWS)['Applicants']['rows'][number];
 const demoFile = import.meta.env.VITE_APPROVED_PREVIEW === 'true' && new URLSearchParams(window.location.search).get('role')==='public';
 export function WorkspacePreviewSection() {
@@ -142,7 +142,7 @@ export function WorkspacePreviewSection() {
           <div className="public-workspace-rows">
            {rows.length?rows.map(row=><article key={activeTab+row.primary} className="public-workspace-row">
             <div className="public-workspace-identity"><span className="public-workspace-avatar">{row.initials}</span><div><strong>{activeTab==='Jobs'?jobEdits[row.primary]||row.primary:row.primary}</strong><p>{row.secondary}</p><span className="public-workspace-status"><StatusPill status={stages[row.primary]||row.status}/></span></div></div>
-            <div className="public-workspace-actions">{activeTab==='Applicants'?<><button type="button" className="public-workspace-primary" onClick={()=>openDetail(row,'profile')}>View profile</button><button type="button" onClick={()=>openDetail(row,'review')}>Review</button></>:activeTab==='Jobs'?<><button type="button" onClick={()=>{changeTab('Applicants');setQuery(row.primary);}}>View applicants</button><button type="button" onClick={()=>openDetail(row,'job')}>Edit posting</button></>:<button type="button" onClick={()=>openDetail(row,'interview')}>View details</button>}</div>
+            <div className="public-workspace-actions">{activeTab==='Applicants'?<><button type="button" className="public-workspace-primary" onClick={()=>openDetail(row,'profile')}>View profile</button><button type="button" onClick={()=>openDetail(row,'review')}>Review</button></>:activeTab==='Jobs'?<><button type="button" className="public-workspace-icon-btn" aria-label={'Edit posting for '+row.primary} title="Edit posting" onClick={()=>openDetail(row,'job')}><Pencil size={15} aria-hidden="true"/></button><button type="button" className="public-workspace-icon-btn" aria-label={'View applicants for '+row.primary} title="View applicants" onClick={()=>{changeTab('Applicants');setQuery(row.primary);}}><Users size={15} aria-hidden="true"/></button></>:<button type="button" onClick={()=>openDetail(row,'interview')}>View details</button>}</div>
            </article>):<p className="public-workspace-empty">No matching records.</p>}
           </div>
           {detail&&<section className="public-workspace-detail" aria-label="Sample record details"><header><h4>{detail.mode==='profile'?'Candidate profile':detail.mode==='review'?'Candidate review':detail.mode==='job'?'Job posting':'Interview details'}</h4><button type="button" aria-label="Close sample details" onClick={()=>setDetail(null)}><X size={18}/></button></header><strong>{detail.row.primary}</strong><p>{detail.row.secondary}</p>{detail.mode==='review'?<div className="public-workspace-decision"><label>Application status<select value={decision} onChange={e=>setDecision(e.target.value as StatusLabel)}>{['New','Screening passed','AI Interviewed','Shortlisted','Advanced','Hired','Rejected'].map(stage=><option key={stage}>{stage}</option>)}</select></label><button className="public-workspace-primary" onClick={()=>{setStages(v=>({...v,[detail.row.primary]:decision}));setDetail(null);}}>Update status</button></div>:detail.mode==='profile'?<p>Sample candidate profile · {detail.row.secondary}</p>:detail.mode==='job'?<form className="public-workspace-decision" onSubmit={e=>{e.preventDefault();if(jobTitle.trim()){setJobEdits(v=>({...v,[detail.row.primary]:jobTitle.trim()}));setDetail(null);}}}><label>Job title<input value={jobTitle} onChange={e=>setJobTitle(e.target.value)} required/></label><button type="submit" className="public-workspace-primary">Save changes</button></form>:<p>Sample record · {detail.row.status}</p>}</section>}

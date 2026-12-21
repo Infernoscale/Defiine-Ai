@@ -510,18 +510,24 @@ function EducationContent({candidate:c,expanded=false,onEdit,onEditRecord}:{cand
   return <div className="profile-education-content">{(expanded||schoolRows.length>0)&&<><h3>School education</h3><div className="profile-school-records">{schoolRows.map(({label,school,result})=><article key={label}><div className="career-record-with-icon">{label==='Class 10'?<School size={17} aria-hidden="true"/>:<BookOpen size={17} aria-hidden="true"/>}<div><small>{label}</small><h3>{school||'School not entered'}</h3></div></div><div className="education-result-tail">{result&&!result.hidden&&result.value!=null&&<strong className="profile-school-result">{formatResult(result)}</strong>}<RecordPencil label={'Edit '+label} onClick={()=>onEditRecord?onEditRecord(label==='Class 10'?'school10':'school12'):onEdit()}/></div></article>)}</div></>}{(expanded||degrees.length>0)&&<><h3>Higher education</h3>{degrees.length?degrees.map(({title,record})=><DegreeSummary key={record.id} title={title} record={record} onEdit={()=>onEditRecord?onEditRecord(record.id):onEdit()}/>):<p className="profile-muted">No degrees recorded yet.</p>}</>}</div>;
 }
 
-function ProfileCompletion({ candidate, hasResume, hasPhoto, onEdit }: {candidate?:CandidateDetails;hasResume:boolean;hasPhoto:boolean;onEdit:(section:SettingsSection)=>void}) {
-  const c=candidate;
-  const items:{label:string;done:boolean;section:SettingsSection}[]=[
-    {label:'Basic information',done:Boolean(c?.headline?.trim()&&c?.location?.trim()&&c?.about?.trim()),section:'basic'},
-    {label:'Work experience',done:Boolean(c?.experience?.length),section:'experience'},
-    {label:'Education',done:Boolean(c?.school||c?.higherSecondarySchool||c?.college||c?.postgraduate?.institution||c?.additionalDegrees?.some(d=>d.institution)),section:'education'},
-    {label:'Certifications',done:Boolean(c?.certifications?.length),section:'certifications'},
-    {label:'Résumé',done:hasResume,section:'resume'},
-    {label:'Profile photo',done:hasPhoto,section:'photo'},
+export function getProfileCompletion(candidate: CandidateDetails | undefined, hasResume: boolean, hasPhoto: boolean) {
+  const c = candidate;
+  const items: { label: string; done: boolean; section: SettingsSection }[] = [
+    { label: 'Basic information', done: Boolean(c?.headline?.trim() && c?.location?.trim() && c?.about?.trim()), section: 'basic' },
+    { label: 'Work experience', done: Boolean(c?.experience?.length), section: 'experience' },
+    { label: 'Education', done: Boolean(c?.school || c?.higherSecondarySchool || c?.college || c?.postgraduate?.institution || c?.additionalDegrees?.some(d => d.institution)), section: 'education' },
+    { label: 'Certifications', done: Boolean(c?.certifications?.length), section: 'certifications' },
+    { label: 'Résumé', done: hasResume, section: 'resume' },
+    { label: 'Profile photo', done: hasPhoto, section: 'photo' },
   ];
-  const percentage=Math.round(100*items.filter(item=>item.done).length/items.length);
-  return <SummaryCard title="Profile completion" icon={<CheckCircle2 size={19} aria-hidden="true"/>} action={<strong className="profile-completion-percentage">{percentage}%</strong>}><progress className="profile-progress" value={percentage} max={100} aria-label="Profile completion"/><p className="profile-muted">{items.filter(i=>i.done).length} of {items.length} profile sections complete</p><ul className="profile-completion-list">{items.map(item=><li key={item.section}><button type="button" onClick={()=>onEdit(item.section)}>{item.done?<CheckCircle2 size={17}/>:<Circle size={17}/>}<span>{item.label}</span>{!item.done&&<small>{item.section==='experience'||item.section==='certifications'||item.section==='photo'?'Optional':'Add details'}</small>}</button></li>)}</ul><p className="profile-muted">Optional items are not required to apply.</p>{percentage<100&&<button type="button" className="hero-cta hero-cta-primary profile-complete-action" onClick={()=>{const next=items.find(i=>!i.done);if(next)onEdit(next.section);}}>Complete profile</button>}</SummaryCard>;
+  const completedCount = items.filter(item => item.done).length;
+  const percentage = Math.round(100 * completedCount / items.length);
+  return { items, completedCount, totalCount: items.length, percentage };
+}
+
+export function ProfileCompletion({ candidate, hasResume, hasPhoto, onEdit }: { candidate?: CandidateDetails; hasResume: boolean; hasPhoto: boolean; onEdit: (section: SettingsSection) => void }) {
+  const { items, completedCount, totalCount, percentage } = getProfileCompletion(candidate, hasResume, hasPhoto);
+  return <SummaryCard title="Profile completion" icon={<CheckCircle2 size={19} aria-hidden="true"/>} action={<strong className="profile-completion-percentage">{percentage}%</strong>}><progress className="profile-progress" value={percentage} max={100} aria-label="Profile completion"/><p className="profile-muted">{completedCount} of {totalCount} profile sections complete</p><ul className="profile-completion-list">{items.map(item=><li key={item.section}><button type="button" onClick={()=>onEdit(item.section)}>{item.done?<CheckCircle2 size={17}/>:<Circle size={17}/>}<span>{item.label}</span>{!item.done&&<small>{item.section==='experience'||item.section==='certifications'||item.section==='photo'?'Optional':'Add details'}</small>}</button></li>)}</ul><p className="profile-muted">Optional items are not required to apply.</p>{percentage<100&&<button type="button" className="hero-cta hero-cta-primary profile-complete-action" onClick={()=>{const next=items.find(i=>!i.done);if(next)onEdit(next.section);}}>Complete profile</button>}</SummaryCard>;
 }
 
 function ResumeSummary({onEdit}:{onEdit:()=>void}) {

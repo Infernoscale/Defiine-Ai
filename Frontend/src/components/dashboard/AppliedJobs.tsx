@@ -6,7 +6,7 @@ import type {CandidateRecord,InterviewTemplate} from '../../types/domain';
 import {useAuth} from '../../context/AuthContext';
 import {applicationEvents,applicationEventLabel,eventDate} from '../../utils/applicationEvents';
 import {JobCompanyLogo,useJobCompany} from './JobCompanyDetails';
-import {ApplicationJourney} from './ApplicationJourney';
+import {ApplicationEventDetails, ApplicationJourney} from './ApplicationJourney';
 import {SelectDropdown} from '../ui/SelectDropdown';
 import './application-journey.css';
 function lastUpdate(r?:CandidateRecord){return r?applicationEvents(r).map(e=>e.at).filter(a=>a&&Number.isFinite(Date.parse(a))).sort((a,b)=>Date.parse(b)-Date.parse(a))[0]||r.appliedAt:''}
@@ -23,21 +23,32 @@ function StatusModal({job,record,date,token,preview,onClose}:{job:InterviewTempl
  const ref=useRef<HTMLDialogElement>(null);
  const company=useJobCompany(job.id,token,preview);
  useEffect(()=>{const d=ref.current;d?.showModal();return()=>d?.close()},[]);
- const score=typeof record?.atsScore==='number'?Math.round(record.atsScore):null;
- const state=applicationStatus(record);
+ const events=record?applicationEvents(record):[];
+ const [selectedIdx,setSelectedIdx]=useState(()=>Math.max(0,events.length-1));
+ const activeEvent=events[selectedIdx]??events[events.length-1];
+ const isLatest=!events.length||selectedIdx===events.length-1;
  return <dialog ref={ref} className="applied-status-modal revised-application-status" onCancel={e=>{e.preventDefault();onClose()}} onClick={e=>{if(e.target===e.currentTarget)onClose()}} aria-label="Application status">
   <header><h2>Application status</h2><button type="button" onClick={onClose} aria-label="Close application status"><X size={21}/></button></header>
   <div className="applied-modal-body">
    <div className="applied-top"><JobCompanyLogo logo={company.logo} name={company.data?.name}/><div className="applied-identity"><h3>{job.roleTitle}</h3><p>{company.data?.name||'Hiring organization'}</p></div></div>
-   <section className="application-status-summary"><div className="application-status-summary-head"><div><span>Current status</span><h3 data-stage={state===record?.status?record.status:undefined}>{state}</h3></div><time>Updated {eventDate(lastUpdate(record))||date||'—'}</time></div><p>{message(record)}</p></section>
-   {score!==null&&record&&<section className="application-screening-summary" data-decision={record.atsDecision}>
-    <header><div><h3>ATS screening</h3><p>{record.atsDecision==='accepted'?'Accepted for interview':record.atsDecision==='rejected'?'Not shortlisted — minimum 75 required.':'Screening result'}</p></div><strong>{score}<small>/100</small></strong></header>
-    <div className="application-screening-track" role="meter" aria-label="ATS screening score" aria-valuemin={0} aria-valuemax={100} aria-valuenow={score}><i style={{width:Math.min(100,Math.max(0,score))+'%'}}/></div>
-    {record.atsMatchedSkills?.length?<p><b>Matched skills:</b> {record.atsMatchedSkills.join(', ')}</p>:null}
-    {record.atsMissingSkills?.length?<p><b>Skills to strengthen:</b> {record.atsMissingSkills.join(', ')}</p>:null}
-    {record.atsRecommendations?.length?<p><b>Recommendations:</b> {record.atsRecommendations.join(' ')}</p>:null}
-   </section>}
-   {record?<ApplicationJourney record={record} showCurrentStatus={false}/>:<p>Application timeline is not available yet.</p>}
+   {record?(
+    <>
+     <ApplicationEventDetails
+      record={record}
+      event={activeEvent}
+      isLatest={isLatest}
+      fallbackStatus={applicationStatus(record)}
+      fallbackDate={lastUpdate(record)||date}
+      audience="candidate"
+     />
+     <ApplicationJourney key={record.id} record={record} showCurrentStatus={false} selectedIndex={selectedIdx} onSelectEvent={(_,idx)=>setSelectedIdx(idx)}/>
+    </>
+   ):(
+    <>
+     <section className="application-status-summary"><div className="application-status-summary-head"><div><span>Current status</span><h3>{applicationStatus(record)}</h3></div>{date&&<time>{date}</time>}</div><p>{message(record)}</p></section>
+     <p>Application timeline is not available yet.</p>
+    </>
+   )}
   </div>
   <footer><button type="button" className="profile-outline-button" onClick={onClose}>Close</button></footer>
  </dialog>
