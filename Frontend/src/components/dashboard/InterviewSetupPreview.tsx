@@ -1,3 +1,4 @@
+import { passedScreening } from '../../utils/screening';
 import {CalendarField} from '../ui/CalendarField';
 import type {InvitationDelivery} from '../../api/client';
 import { SelectDropdown } from '../ui/SelectDropdown';
@@ -22,7 +23,7 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
   const [date,setDate]=useState(''),[time,setTime]=useState('');
   const [draft, setDraft] = useState<{ name: string; title: string; date: string; time: string; duration: string;delivery:InvitationDelivery } | null>(null);
   const role = templates.find(t => t.id === roleId&&!t.draft);
-  const eligible = candidates.filter(c => c.roleId === roleId && c.status !== 'Rejected' && c.status !== 'Hired');
+  const eligible = candidates.filter(c => c.roleId === roleId && passedScreening(c) && c.status !== 'Rejected' && c.status !== 'Hired');
   const candidate = eligible.find(c => c.id === candidateId);
   const nextRound=Boolean(candidate?.interviewedAt||candidate?.interviewTerminatedAt);
   const round=(candidate?.interviewRound||1)+(nextRound?1:0);
@@ -41,7 +42,7 @@ export function InterviewSetupPreview({ templates, candidates, onSchedule, previ
     onScheduled?.(delivery==='sent'?'Interview scheduled. Email accepted by mail service.':delivery==='failed'?'Interview scheduled. Email delivery failed.':'Interview scheduled.');
   };
   return <section className="profile-section interview-setup-preview" aria-label="Create video interview">
-    <header><div className="interview-setup-label"><Video size={17} aria-hidden="true"/> Video interview{preview ? " · Design preview" : ""}</div><h2>Create an interview</h2><p>Choose a role, candidate and time for an AI-led video interview. The interview will appear in the candidate’s workspace.</p></header>
+    <header><div className="interview-setup-label"><Video size={17} aria-hidden="true"/> Video interview{preview ? " · Design preview" : ""}</div><h2>Create an interview</h2><p>Choose a role, candidate and time for an AI-led video interview. Only candidates who scored at least 75% in ATS screening are eligible.</p></header>
     <form onSubmit={submit} className="profile-editor">
       <div className="profile-grid">
         <label>Job / interview template<SelectDropdown ariaLabel="Job / interview template" value={roleId} onChange={v=>{setRoleId(v);setCandidateId('');setDraft(null);}} placeholder="Choose a role" options={templates.filter(t=>!t.draft).map(t=>({value:t.id,label:t.roleTitle}))}/></label>

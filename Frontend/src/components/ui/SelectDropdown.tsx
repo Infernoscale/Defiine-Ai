@@ -24,6 +24,7 @@ interface SelectDropdownProps {
   searchable?: boolean;
   searchPlaceholder?: string;
   openUpward?: boolean;
+  stageColors?: boolean;
 }
 export function SelectDropdown({
   id,
@@ -36,6 +37,7 @@ export function SelectDropdown({
   searchable = false,
   searchPlaceholder = "Search…",
   openUpward = false,
+  stageColors = false,
 }: SelectDropdownProps) {
   const root = useRef<HTMLDivElement>(null),
     trigger = useRef<HTMLButtonElement>(null),
@@ -140,7 +142,7 @@ export function SelectDropdown({
       >
         <span className="flex items-center gap-2 min-w-0">
           {Icon && <Icon size={15} className="shrink-0" />}
-          <span className="truncate">
+          <span className="truncate" data-stage={stageColors?value:undefined}>
             {selected?.displayLabel ?? selected?.label ?? placeholder}
           </span>
         </span>
@@ -190,6 +192,7 @@ export function SelectDropdown({
                     key={o.value}
                     role="option"
                     aria-selected={o.value === value}
+                    data-stage={stageColors?o.value:undefined}
                     type="button"
                     className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-[var(--ws-subtle,#ededed)] focus-visible:bg-[var(--ws-subtle,#ededed)]"
                     style={

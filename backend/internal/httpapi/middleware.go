@@ -13,6 +13,19 @@ import (
 
 const maxRequestBytes = 1 << 20 // 1 MiB
 
+func (s *Server) withCurrentStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/health" && strings.HasPrefix(r.URL.Path, "/api/") {
+			if err := s.store.RefreshFromDynamo(r.Context()); err != nil {
+				log.Printf("refresh application store: %v", err)
+				writeError(w, http.StatusServiceUnavailable, "storage_unavailable", "Could not load the current workspace. Try again shortly.")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 type authContext struct {
 	user      *models.User
 	sessionID string
@@ -78,6 +91,7 @@ func (s *Server) withMaxBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil {
 			limit := int64(maxRequestBytes)
+   if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path,"/api/interviews/") && strings.HasSuffix(r.URL.Path,"/respond") {limit=9<<20}
 			if r.Method == http.MethodPost && (r.URL.Path == "/api/workbench/ats" || r.URL.Path == "/api/workbench/extract") {
 				limit = profile.MaxResumeBytes + (128 << 10)
 			}

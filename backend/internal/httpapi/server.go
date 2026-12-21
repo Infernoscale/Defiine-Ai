@@ -67,13 +67,14 @@ func NewServer(st *store.Store, cfg Config) *Server {
 		oauthStateSecret: stateSecret,
 		mux:              http.NewServeMux(),
 	}
-	s.registerRoutes()
+	st.InterviewResume = s.interviewResume
+ s.registerRoutes()
 	return s
 }
 
 // Handler returns the root http.Handler wrapped with recovery, CORS, and body limit middleware.
 func (s *Server) Handler() http.Handler {
-	return s.withRecovery(s.withCORS(s.withMaxBody(s.mux)))
+	return s.withRecovery(s.withCORS(s.withMaxBody(s.withCurrentStore(s.mux))))
 }
 
 func (s *Server) registerRoutes() {
@@ -134,6 +135,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/interviews", s.handleCreateInterview)
 	s.mux.HandleFunc("GET /api/interviews/{id}", s.handleGetInterview)
 	s.mux.HandleFunc("POST /api/interviews/{id}/respond", s.handleRespondInterview)
+ s.mux.HandleFunc("POST /api/interviews/{id}/speech/{operation}", s.handleInterviewSpeech)
 	s.mux.HandleFunc("POST /api/interviews/{id}/complete", s.handleCompleteInterview)
 
 	// Recruiter Hub

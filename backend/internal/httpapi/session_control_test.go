@@ -16,7 +16,7 @@ func TestSessionControlsAreScopedAndPermanent(t *testing.T){
  other,_,err:=st.RegisterUser("Other HR","control-other@example.test","ExamplePassword!","recruiter","Other",false);if err!=nil{t.Fatal(err)}
  token,u,err:=st.RegisterUser("Applicant","control-applicant@example.test","ExamplePassword!","candidate","",false);if err!=nil{t.Fatal(err)}
  job,_,err:=st.UpsertTemplate(models.InterviewTemplate{HiringOwnerID:owner.ID,RoleTitle:"Engineer",OpenPositions:1,Questions:[]models.InterviewQuestion{{Prompt:"Describe your work"}}});if err!=nil{t.Fatal(err)}
- app,_,err:=st.ApplyForJob(u,job.ID);if err!=nil{t.Fatal(err)}
+ app,_,err:=st.ApplyForJobWithATS(u,job.ID,&models.ATSScreening{Score:75});if err!=nil{t.Fatal(err)}
  schedule:=models.InterviewSchedule{StartsAt:time.Now().Add(time.Hour).UTC().Format(time.RFC3339),DurationMinutes:35}
  if _,err=st.ScheduleInterview(app.ID,schedule,owner.ID);err!=nil{t.Fatal(err)}
  session,_,err:=st.CreateInterview(u.ID,u.Name,u.Email,job.ID,true);if err!=nil{t.Fatal(err)}

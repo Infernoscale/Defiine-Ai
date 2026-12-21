@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"defineai-backend/internal/models"
 	"defineai-backend/internal/profile"
@@ -93,6 +94,16 @@ func (d *DynamoBackend) Save(ctx context.Context, userID, role string, p models.
 	}
 	if p.ResumeJSONFile != nil {
 		item["resumeJsonKey"] = &types.AttributeValueMemberS{Value: p.ResumeJSONFile.Key}
+	}
+	if p.ResumeJSON != nil {
+		item["resumeSkillsCount"] = &types.AttributeValueMemberN{Value: fmt.Sprintf("%d", len(p.ResumeJSON.Skills))}
+		extractedAt := p.UpdatedAt
+		if p.ResumeJSONFile != nil && p.ResumeJSONFile.UpdatedAt != "" {
+			extractedAt = p.ResumeJSONFile.UpdatedAt
+		}
+		if extractedAt != "" {
+			item["resumeExtractedAt"] = &types.AttributeValueMemberS{Value: extractedAt}
+		}
 	}
 	if p.Logo != nil {
 		item["logoKey"] = &types.AttributeValueMemberS{Value: p.Logo.Key}

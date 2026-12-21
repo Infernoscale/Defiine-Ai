@@ -1,3 +1,4 @@
+import {canStartInterview} from '../components/dashboard/CandidateInterviews';
 import { WorkspacePageHeading } from '../components/dashboard/WorkspacePageHeading';
 import { GoogleConnectedAccount } from "../components/profile/GoogleConnectedAccount";
 import { CandidateInterviews } from '../components/dashboard/CandidateInterviews';
@@ -167,7 +168,7 @@ export function CandidateDashboardPage() {
   }, [templates, appliedRoleIds, myRecords]);
 
   const hasApplied = (id: string) => appliedJobs.some(job => job.id === id);
-  const upcomingJobs = appliedJobs.filter(job => { const record = myRecords.find(r => r.roleId === job.id); return !!record?.interviewSchedule && !record.interviewedAt && !record.interviewTerminatedAt && record.status !== 'Rejected' && record.status !== 'Hired'; });
+  const upcomingJobs = appliedJobs.filter(job => canStartInterview(myRecords.find(r => r.roleId === job.id)));
   const completedRecords = myRecords.flatMap(r=>[...(r.previousRounds||[]).map(round=>({id:r.id+':'+round.round,roleId:r.roleId,roleTitle:r.roleTitle,round:round.round,overallScore:round.overallScore,completedAt:round.completedAt,duration:round.schedule?.durationMinutes,summary:round.summary||'Interview completed.'})),...(r.interviewedAt?[{id:r.id+':'+(r.interviewRound||1),roleId:r.roleId,roleTitle:r.roleTitle,round:r.interviewRound||1,overallScore:r.overallScore,completedAt:r.interviewedAt,duration:r.interviewSchedule?.durationMinutes,summary:r.summary}]:[])]).sort((a,b)=>b.completedAt.localeCompare(a.completedAt));
   const kpis = useMemo(() => {
     const completed = completedRecords;
@@ -204,17 +205,14 @@ export function CandidateDashboardPage() {
     setSelectedJob(null);setReviewJob(null);setActiveTab('applied');
     const atsNotice = typeof applied.atsScore === 'number'
       ? ` ATS score: ${Math.round(applied.atsScore)}/100 (${applied.status === 'Shortlisted' ? 'Accepted for interview' : 'Not shortlisted — minimum 75 required'}).`
-      : '';
+      : applied.atsDecision === 'pending' ? ' ATS processing.' : '';
     setApplyToast(`Application submitted for "${job.roleTitle}".${atsNotice}`+(delivery==="failed"?" Confirmation email failed; your application is saved.":delivery==="unavailable"?" Email confirmation unavailable.":""));
     setTimeout(() => setApplyToast(null), 3500);
   };
 
   const handleStartInterview = (job: InterviewTemplate) => {
     const url = `/candidate/interview/${encodeURIComponent(job.id)}`;
-    const popup = window.open(url, '_blank', 'noopener,noreferrer');
-    if (!popup) {
-      navigate(url);
-    }
+    navigate(url);
   };
 
   const handleSubmitInterviewTurn = (e: React.FormEvent) => {
@@ -740,7 +738,7 @@ export function CandidateDashboardPage() {
                   featured={[
                     { id:'browse', title:'Browse jobs', metric:templates.filter(job => jobPostingState(job)==='active').length, detail:'Open roles you can explore.', overview: appliedJobs.length ? `${appliedJobs.length} roles applied to` : 'Start with an open role that fits your skills.', action:'Find jobs', image:overviewIllustration, onOpen:() => setActiveTab('browse') },
                     { id:'applied', title:'Applications', metric:kpis.applications, detail:myRecords[0] ? 'Latest: ' + myRecords[0].roleTitle : 'Track your submitted applications here.', overview: `${myRecords.filter(record => record.status === 'Shortlisted' || record.status === 'Advanced').length} progressed to the next stage`, action:'View applications', onOpen:() => setActiveTab('applied') },
-                    { id:'upcoming', title:'Upcoming interviews', metric:kpis.invites, detail:kpis.invites ? `${kpis.invites} upcoming interview${kpis.invites === 1 ? '' : 's'} to prepare for.` : 'No upcoming interviews scheduled.', overview: upcomingJobs[0] ? `Upcoming: ${upcomingJobs[0].roleTitle}` : 'New invitations appear here.', action:'View schedule', onOpen:() => setActiveTab('upcoming') },
+                    { id:'upcoming', title:'Upcoming interviews', metric:kpis.invites, detail:kpis.invites ? `${kpis.invites} upcoming interview${kpis.invites === 1 ? '' : 's'} to prepare for.` : 'No upcoming interviews scheduled.', overview: upcomingJobs[0] ? `Upcoming: ${upcomingJobs[0].roleTitle}` : 'New invitations appear here.', action:'View interviews', onOpen:() => setActiveTab('upcoming') },
                   ]}
                   destinations={[
                     { id:'history', title:'Interview history', detail:kpis.completed + ' completed', action:'View interview history', icon:<History/>, onOpen:() => setActiveTab('history') },

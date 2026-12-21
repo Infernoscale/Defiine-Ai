@@ -14,8 +14,10 @@ import {ApplicationJourney} from '../dashboard/ApplicationJourney';
 import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  BriefcaseBusiness,
+  CalendarClock,
+  Check,
   ClipboardCheck,
-  MessageSquare,
   Save,
   ShieldCheck,
   Sparkles,
@@ -37,7 +39,9 @@ import {
 
 interface CandidateScorecardDrawerProps {
   candidate: CandidateRecord | null;
-  initialTab?: 'profile'|'history';
+  initialTab?: 'applications'|'history';
+  mode?: 'profile'|'review';
+  onViewProfile?: () => void;
   voiceSettings: VoiceSettings;
   onClose: () => void;
   onUpdateStatus: (candidateId: string, status: CandidateStatus) => Promise<ApplicationEmailDelivery>;
@@ -85,14 +89,16 @@ export function CandidateScorecardDrawer({
   applications,
   onSelectApplication,
   returnFocusRef,
-  initialTab='profile',
+  initialTab='applications',
+  mode='review',
+  onViewProfile,
 }: CandidateScorecardDrawerProps) {
   const { token } = useAuth();
   const candidateId = candidate?.id;
   const candidateEmail = candidate?.email;
   const [career, setCareer] = useState<{ id: string; profile?: SharedCareerProfile | null; error?: boolean }>();
   useEffect(() => {
-    if (!candidateId || !token) { setCareer(undefined); return; }
+    if (mode !== 'profile' || !candidateId || !token) { setCareer(undefined); return; }
     if (import.meta.env.VITE_APPROVED_PREVIEW === 'true' && token === 'preview-recruiter') {
       let profile: SharedCareerProfile | null = null;
       if (candidateEmail === 'candidate@define.ai') {
@@ -115,15 +121,16 @@ export function CandidateScorecardDrawer({
       .then(({ profile }) => { if (!controller.signal.aborted) setCareer({ id: candidateId, profile }); })
       .catch(() => { if (!controller.signal.aborted) setCareer({ id: candidateId, error: true }); });
     return () => controller.abort();
-  }, [candidateId, candidateEmail, token]);
+  }, [candidateId, candidateEmail, token, mode]);
   const currentCareer = career?.id === candidateId ? career : undefined;
   const dialogRef=useRef<HTMLDialogElement>(null);
   const isOpen=Boolean(candidate);
   const isMountedRef = useRef(true);
   const playbackRunIdRef = useRef(0);
 
+  const [selectedRound,setSelectedRound]=useState<number|'current'>('current');
   const [decisionChoice,setDecisionChoice]=useState<CandidateStatus|null>(null);
-  const [tab, setTab] = useState<'profile'|'applications'|'history'|'scorecard'|'notes'>('profile');
+  const [tab, setTab] = useState<'applications'|'history'|'scorecard'|'notes'>('applications');
   const bodyRef=useRef<HTMLDivElement>(null);
   const [notesBusy,setNotesBusy]=useState(false);
   const [decisionBusy,setDecisionBusy]=useState(false);
@@ -153,8 +160,9 @@ export function CandidateScorecardDrawer({
   useEffect(() => {
     if (candidate) {
       setNotesDraft(candidate.recruiterNotes);
+      setSelectedRound('current');
       setNotesSavedBanner(false);
-      setNotesError('');setNotesBusy(false);setDecisionError('');setDecisionNotice('');setDecisionChoice(null);setTab(initialTab);
+      setNotesError('');setNotesBusy(false);setDecisionError('');setDecisionNotice('');setDecisionChoice(null);
     }
     // Stop any turn audio when switching candidate or closing drawer
     playbackRunIdRef.current += 1;
@@ -162,7 +170,8 @@ export function CandidateScorecardDrawer({
     setPlayingTurnId(null);
     setPlaybackPhase(null);
     setPlaybackProgress(0);
-  }, [candidate?.id,initialTab]);
+  }, [candidate?.id]);
+  useEffect(()=>{setTab(initialTab);bodyRef.current?.scrollTo?.({top:0});},[isOpen,initialTab,mode]);
 
   // Native modal provides keyboard focus containment and restores focus on close.
   useEffect(()=>{
@@ -265,22 +274,35 @@ export function CandidateScorecardDrawer({
 
   const related = candidate ? applications.filter(a=>candidate.applicantId ? a.applicantId===candidate.applicantId : a.id===candidate.id || (token==='preview-recruiter' && a.email.toLowerCase()===candidate.email.toLowerCase())) : [];
   const selectTab=(next:typeof tab)=>{handleStopTurnAudio();setTab(next);bodyRef.current?.scrollTo?.({top:0});};
+  const renderTranscriptTurn=(turn:TranscriptTurn,idx:number)=>{
+    const isPlaying=playingTurnId===turn.id;
+    return <article className="review-transcript-turn" data-playing={isPlaying} key={turn.id}>
+      <header><div><strong>Turn {idx+1}</strong><span>{formatModeLabel(turn.responseMode)}{turn.isFollowUp?' · Adaptive follow-up':''}</span></div><div className="review-transcript-actions"><strong>{turn.ungraded?'Unscored':turn.turnScore+'/100'}</strong><AudioPreviewButton active={isPlaying} label="Play turn" activeLabel="Stop audio" onClick={()=>handlePlayTurn(turn)}/></div></header>
+      {isPlaying&&<div className="review-transcript-playing"><WaveformVisualizer active variant={playbackPhase==='candidate'?'candidate':'ai'} barCount={10} className="h-5"/><span>{playbackPhase==='candidate'?'Speaking candidate response…':'Speaking interviewer question…'}</span><strong>{playbackProgress}%</strong></div>}
+      <div className="review-transcript-message"><span className="review-speaker">AI interviewer</span><p>{turn.question}</p></div>
+      <div className="review-transcript-message"><span className="review-speaker">Candidate response</span><p>{turn.candidateAnswer}</p></div>
+      <footer><div><strong>Rubric signals</strong><p>{turn.rubricSignal||'No rubric signals recorded.'}</p>{turn.observations?.length?<p>Review only: {turn.observations.join(' · ')}</p>:null}</div><span>{turn.durationSeconds}s response</span></footer>
+    </article>;
+  };
   if(!candidate)return null;
+  const archivedRound=selectedRound==='current'?undefined:candidate.previousRounds?.find(r=>r.round===selectedRound);
+  const visibleTranscript=archivedRound?(archivedRound.transcript||[]):candidate.transcript;
+  const visibleRound=archivedRound?.round??candidate.interviewRound??1;
   return (
-    <dialog ref={dialogRef} className="candidate-detail candidate-profile-modal" aria-labelledby="scorecard-drawer-title" onCancel={e=>{e.preventDefault();if(!decisionBusy&&!notesBusy)handleCloseDrawer();}} onClick={e=>{if(e.target===e.currentTarget&&!decisionBusy&&!notesBusy)handleCloseDrawer();}}>
+    <dialog ref={dialogRef} className="candidate-detail candidate-profile-modal" data-review-mode={mode} aria-labelledby="scorecard-drawer-title" onCancel={e=>{e.preventDefault();if(!decisionBusy&&!notesBusy)handleCloseDrawer();}} onClick={e=>{if(e.target===e.currentTarget&&!decisionBusy&&!notesBusy)handleCloseDrawer();}}>
       <div className="candidate-profile-modal-panel">
             <header className="candidate-profile-modal-header">
-              <div className="candidate-profile-modal-title"><div><h2 id="scorecard-drawer-title">Candidate review</h2>{tab!=='profile'&&<div className="candidate-review-compact-identity"><RecordAvatar name={candidate.name} applicationId={candidate.id}/><div><strong>{candidate.name}</strong><p>{candidate.roleTitle}</p></div><span className="candidate-plain-status" data-status={candidate.status}>{candidate.status}</span></div>}</div><button type="button" onClick={handleCloseDrawer} aria-label="Close candidate scorecard drawer" disabled={decisionBusy||notesBusy} className="profile-media-close"><X size={21}/></button></div>
+              <div className="candidate-profile-modal-title"><div><h2 id="scorecard-drawer-title">{mode==='profile'?'Candidate profile':'Candidate review'}</h2>{mode==='review'&&<div className="candidate-review-compact-identity"><RecordAvatar name={candidate.name} applicationId={candidate.id}/><div className="candidate-review-compact-copy"><strong>{candidate.name}</strong><p>{candidate.roleTitle}</p><span className="candidate-plain-status" data-status={candidate.status}>{candidate.status}</span></div></div>}</div><div className="candidate-review-header-actions">{mode==='review'&&onViewProfile&&<button type="button" className="candidate-directory-view" disabled={decisionBusy||notesBusy} onClick={()=>{handleStopTurnAudio();onViewProfile();}}>View profile</button>}<button type="button" onClick={handleCloseDrawer} aria-label="Close candidate scorecard drawer" disabled={decisionBusy||notesBusy} className="profile-media-close"><X size={21}/></button></div></div>
             </header>
 
-            {decisionError&&<p role="alert" className="profile-error px-5">{decisionError}</p>}
-{decisionNotice&&<p role="status" className="px-5">{decisionNotice}</p>}
-            <nav className="candidate-review-tabs" aria-label="Candidate review sections">
-              {([['profile','Profile'],['applications','Applications'],['history','Interview history'],['scorecard','Scorecard'],['notes','Recruiter notes']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>selectTab(id)}>{label}</button>)}
-            </nav>
+            {mode==='review'&&decisionError&&<p role="alert" className="profile-error px-5">{decisionError}</p>}
+{mode==='review'&&decisionNotice&&<p role="status" className="px-5">{decisionNotice}</p>}
+            {mode==='review'&&<nav className="candidate-review-tabs" aria-label="Candidate review sections">
+              {([['applications','Applications'],['history','Interview history'],['scorecard','Scorecard'],['notes','Recruiter notes']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>selectTab(id)}>{label}</button>)}
+            </nav>}
             {/* Scrollable Body */}
             <div ref={bodyRef} className="candidate-review-body flex-1 min-h-0 overflow-y-auto px-5 py-5 sm:px-6 space-y-5">
-              {tab==='profile' && <>
+              {mode==='profile' && <>
               <SharedProfileIdentity candidate={candidate} profile={currentCareer?.profile}/>
               <div className="shared-profile-contact"><a href={`mailto:${candidate.email}`}>{candidate.email}</a><span>{candidate.roleTitle}</span></div>
               {!currentCareer ? <p role="status" className="career-empty">Loading profile…</p>
@@ -288,276 +310,62 @@ export function CandidateScorecardDrawer({
                 : currentCareer.profile ? <SharedCareerDetails key={candidate.id} profile={currentCareer.profile} resume={currentCareer.profile.resume?<SharedCandidateResume key={candidate.id+':'+currentCareer.profile.resume.updatedAt} applicationId={candidate.id} file={currentCareer.profile.resume}/>:undefined}/>
                 : <p className="career-empty">No professional profile was shared for this application.</p>}
               </>}
-              {tab==='applications' && <section className="career-review-panel"><h3>Applications with your hiring team</h3>
-                <div className="candidate-review-history">{related.map(a=><button type="button" key={a.id} aria-current={a.id===candidate.id?'true':undefined} onClick={()=>onSelectApplication(a.id)}><span><strong>{a.roleTitle}</strong><small>Applied {new Date(a.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</small></span><span className="candidate-plain-status" data-status={a.status}>{a.status}</span></button>)}</div>
-                <dl className="candidate-review-dates"><div><dt>Applied</dt><dd>{new Date(candidate.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</dd></div><div><dt>Current status</dt><dd>{candidate.status}</dd></div></dl>
+              {mode==='review'&&tab==='applications' && <section className="career-review-panel"><h3>Applications with your hiring team</h3>
+                <div className="candidate-review-history review-job-selector" aria-label="Choose an application">{related.map(a=><button type="button" key={a.id} aria-current={a.id===candidate.id?'true':undefined} onClick={()=>onSelectApplication(a.id)}><span className="review-job-icon"><BriefcaseBusiness size={18} aria-hidden="true"/></span><span className="review-job-copy"><strong>{a.roleTitle}</strong><small>Applied {new Date(a.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</small></span><span className="review-job-trailing"><span className="candidate-plain-status" data-status={a.status}>{a.status}</span><span className="review-job-selection" aria-hidden="true">{a.id===candidate.id&&<Check size={13}/>}</span></span></button>)}</div>
+                <dl className="candidate-review-dates"><div><dt>Applied</dt><dd>{new Date(candidate.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</dd></div><div><dt>Current status</dt><dd data-stage={candidate.status}>{candidate.status}</dd></div></dl>
                 <ApplicationJourney record={candidate}/>
               </section>}
-              {tab==='scorecard' && <>
-              <div className="career-review-analytics">
-                <h3>Interview analytics</h3>
-                <div><span>Overall score</span><strong>{candidate.interviewedAt ? candidate.overallScore + '%' : '—'}</strong></div>
-              </div>
-              <dl className="grid grid-cols-2 gap-3 text-sm">
-                <div><dt>Applied</dt><dd className="font-semibold">{new Date(candidate.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</dd></div>
-                <div><dt>Interview</dt><dd className="font-semibold">{candidate.interviewedAt?new Date(candidate.interviewedAt).toLocaleDateString('en-GB',{dateStyle:'medium'}):'Not completed'}</dd></div>
-              </dl>
+              {mode==='review'&&tab==='scorecard' && <>
+              <section className="review-score-overview">
+                <div className="review-score-intro"><h3>Interview analytics</h3><dl className="review-score-dates"><div><dt>Applied</dt><dd>{new Date(candidate.appliedAt).toLocaleDateString('en-GB',{dateStyle:'medium'})}</dd></div><div><dt>Interview</dt><dd>{candidate.interviewedAt?new Date(candidate.interviewedAt).toLocaleDateString('en-GB',{dateStyle:'medium'}):'Not completed'}</dd></div></dl></div>
+                <div className="review-overall-score"><span>Overall score</span><strong>{candidate.interviewedAt ? candidate.overallScore+'%' : '—'}</strong>{candidate.interviewedAt&&<div className="review-overall-meter" aria-hidden="true"><i style={{width:Math.min(100,Math.max(0,candidate.overallScore))+'%'}}/></div>}</div>
+              </section>
               {candidate.interviewedAt ? <>
-              <div className="surface-card rounded-3xl p-5 space-y-4">
-                <div>
-                  <h3 className="font-sans text-[11px] font-bold uppercase tracking-[0.12em] text-[#705b5d]">
-                    AI Rubric Summary
-                  </h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-[#281a1c]">
-                    {candidate.summary}
-                  </p>
-                </div>
-
-                <div className="flex items-start gap-2.5 rounded-2xl border border-[#c5a09b]/40 bg-[#eee5e2]/65 px-4 py-3">
-                  <ShieldCheck
-                    className="mt-0.5 h-4 w-4 shrink-0 text-[#aa2630]"
-                    aria-hidden="true"
-                  />
-                  <div className="text-xs leading-relaxed text-[#281a1c]">
-                    <span className="font-bold">
-                      Rubric-locked semantic evaluation · Zero visual/facial scoring
-                    </span>
-                    <span className="block text-[#514042] mt-0.5">
-                      {candidate.integrityNote}
-                    </span>
-                  </div>
-                </div>
+              <section className="review-score-summary">
+                <h3>AI rubric summary</h3><p>{candidate.summary}</p>
+                <div className="review-score-integrity"><ShieldCheck size={17}/><div><strong>Rubric-locked semantic evaluation · Zero visual/facial scoring</strong>{candidate.integrityNote&&<p>{candidate.integrityNote}</p>}</div></div>
+              </section>
+              <section className="review-competencies"><header><h3>Competency breakdown</h3><span>Score out of 100</span></header>
+                <div className="review-competency-grid">{COMPETENCY_META.map(comp=>{const value=candidate.scores[comp.key];return <div className="review-competency-row" key={comp.key}><span>{comp.label}</span><div className="review-competency-track" aria-hidden="true"><i style={{width:Math.min(100,Math.max(0,value))+'%'}}/></div><strong>{value}<small>/100</small></strong></div>})}</div>
+              </section>
+              <div className="review-evidence-grid">
+                <section className="review-evidence-card" data-kind="strengths">
+                  <h3><Sparkles size={17} aria-hidden="true"/>Verified strengths</h3>
+                  {candidate.strengths.length?<ul>{candidate.strengths.map((item,idx)=><li key={idx}>{item}</li>)}</ul>:<p className="review-evidence-empty">No verified strengths recorded yet.</p>}
+                </section>
+                <section className="review-evidence-card" data-kind="growth">
+                  <h3><ClipboardCheck size={17} aria-hidden="true"/>Probe / growth areas</h3>
+                  {candidate.improvements.length?<ul>{candidate.improvements.map((item,idx)=><li key={idx}>{item}</li>)}</ul>:<p className="review-evidence-empty">No growth areas recorded yet.</p>}
+                </section>
               </div>
 
-              {/* 4 Competency Breakdown Bars */}
-              <div className="surface-card rounded-3xl p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-display text-sm font-bold text-[#281a1c]">
-                    Competency Breakdown
-                  </h3>
-                  <span className="rounded-full bg-[#f8f2f0] px-2.5 py-0.5 font-sans text-[11px] font-medium text-[#705b5d] border border-[#c5a09b]/25">
-                    0–100 Rubric Scale
-                  </span>
-                </div>
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  {COMPETENCY_META.map((comp) => {
-                    const value = candidate.scores[comp.key];
-                    return (
-                      <div
-                        key={comp.key}
-                        className="rounded-2xl bg-[#f8f2f0] p-3.5 border border-[#c5a09b]/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]"
-                      >
-                        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#281a1c]">
-                          <span>{comp.label}</span>
-                          <span className="font-sans text-xs font-bold tabular-nums">
-                            {value}/100
-                          </span>
-                        </div>
-                        <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[#eee5e2]">
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${comp.barClass}`}
-                            style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Strengths & Growth Areas */}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="surface-card rounded-3xl p-5">
-                  <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-[#281a1c]">
-                    <Sparkles
-                      className="h-4 w-4 text-[#d1876d]"
-                      aria-hidden="true"
-                    />
-                    Verified Strengths
-                  </h3>
-                  <ul className="mt-3 space-y-2 text-xs leading-relaxed text-[#514042]">
-                    {candidate.strengths.map((item, idx) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <span
-                          className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d1876d]"
-                          aria-hidden="true"
-                        />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="surface-card rounded-3xl p-5">
-                  <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-[#281a1c]">
-                    <ClipboardCheck
-                      className="h-4 w-4 text-[#c5a09b]"
-                      aria-hidden="true"
-                    />
-                    Probe / Growth Areas
-                  </h3>
-                  <ul className="mt-3 space-y-2 text-xs leading-relaxed text-[#514042]">
-                    {candidate.improvements.map((item, idx) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <span
-                          className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#c5a09b]"
-                          aria-hidden="true"
-                        />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-
-              </> : <p className="text-sm">Interview scores will appear after the candidate completes an interview.</p>}
+              </> : <div className="review-score-empty">Interview scores will appear after the candidate completes an interview.</div>}
               </>}
-              {tab==='history' && <>
+              {mode==='review'&&tab==='history' && <>
               <RecruiterSessionControls key={candidate.id} applicationId={candidate.id}/>
-              <section className="career-review-panel"><h3>Interview history</h3><div className="candidate-review-history">
-                {related.filter(a=>a.interviewedAt||a.interviewSchedule).map(a=><button type="button" key={a.id} aria-current={a.id===candidate.id?'true':undefined} onClick={()=>onSelectApplication(a.id)}><span><strong>{a.roleTitle}</strong><small>{a.interviewedAt?'Completed '+new Date(a.interviewedAt).toLocaleString('en-GB'):a.interviewSchedule?'Scheduled '+new Date(a.interviewSchedule.startsAt).toLocaleString('en-GB'):'Not scheduled'}</small></span><span>{a.interviewedAt?a.overallScore+'%':a.interviewTerminatedAt?'Ended':a.status==='Rejected'?'Rejected':'Scheduled'}</span></button>)}
+              <section className="career-review-panel"><h3>Interview history</h3><div className="candidate-review-history review-job-selector" aria-label="Choose a job interview">
+                {related.filter(a=>a.interviewedAt||a.interviewSchedule).map(a=><button type="button" key={a.id} aria-current={a.id===candidate.id?'true':undefined} onClick={()=>onSelectApplication(a.id)}><span className="review-job-icon"><CalendarClock size={18} aria-hidden="true"/></span><span className="review-job-copy"><strong>{a.roleTitle}</strong><small>{a.interviewedAt?'Completed '+new Date(a.interviewedAt).toLocaleString('en-GB'):a.interviewSchedule?'Scheduled '+new Date(a.interviewSchedule.startsAt).toLocaleString('en-GB'):'Not scheduled'}</small></span><span className="review-job-trailing"><strong className="review-interview-result" data-result={a.interviewedAt?'complete':'pending'}>{a.interviewedAt?a.overallScore+'%':a.interviewTerminatedAt?'Ended':a.status==='Rejected'?'Rejected':'Scheduled'}</strong><span className="review-job-selection" aria-hidden="true">{a.id===candidate.id&&<Check size={13}/>}</span></span></button>)}
                 {!related.some(a=>a.interviewedAt||a.interviewSchedule)&&<p className="career-empty">No interviews have been scheduled or completed.</p>}
               </div></section>
-              {(candidate.previousRounds||[]).map(round=><details key={round.round} className="career-review-panel"><summary className="cursor-pointer"><strong>Round {round.round} · {round.overallScore}%</strong> <span className="career-empty">{new Date(round.completedAt).toLocaleString()}</span></summary><p className="mt-3">{round.summary}</p><dl className="candidate-review-dates">{COMPETENCY_META.map(meta=><div key={meta.key}><dt>{meta.label}</dt><dd>{round.scores[meta.key]}%</dd></div>)}</dl>{round.transcript?.map((turn,i)=><article className="mt-3 border-t pt-3 space-y-2" key={turn.id}><strong>Turn {i+1} · {turn.turnScore}%</strong><p>{turn.question}</p><p>{turn.candidateAnswer}</p><AudioPreviewButton active={playingTurnId===turn.id} label="Play Turn (TTS)" activeLabel="Stop Audio" onClick={()=>handlePlayTurn(turn)}/></article>)}</details>)}
-              {/* Full Q&A Transcript with TTS Replay */}
-              <div className="surface-card rounded-3xl p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-[#281a1c]">
-                      <MessageSquare
-                        className="h-4 w-4 text-[#aa2630]"
-                        aria-hidden="true"
-                      />
-                      Round {candidate.interviewRound||1} transcript ({candidate.transcript.length}{' '}
-                      {candidate.transcript.length === 1 ? 'Turn' : 'Turns'})
-                    </h3>
-                    <p className="text-xs text-[#705b5d]">
-                      Replay AI interviewer question + Candidate TTS response turn-by-turn
-                    </p>
-                  </div>
-                </div>
-
-                {candidate.transcript.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-[#c5a09b]/45 bg-[#f8f2f0] p-5 text-center">
-                    <p className="text-xs font-medium text-[#514042]">
-                      Candidate has not completed their AI interview turns yet.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {candidate.transcript.map((turn, idx) => {
-                      const isPlaying = playingTurnId === turn.id;
-                      return (
-                        <article
-                          key={turn.id}
-                          className={`rounded-2xl border p-4 transition-colors ${
-                            isPlaying
-                              ? 'border-[#ca4148] bg-white shadow-sm'
-                              : 'border-[#c5a09b]/30 bg-[#f8f2f0]/75'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded-full bg-[#281a1c] px-2.5 py-0.5 font-sans text-[11px] font-bold text-white tabular-nums">
-                                Turn {idx + 1}
-                              </span>
-                              {turn.isFollowUp && (
-                                <span className="rounded-full bg-[#c5a09b]/45 border border-[#c5a09b] px-2.5 py-0.5 font-sans text-[10px] font-semibold text-[#281a1c]">
-                                  Adaptive Follow-Up
-                                </span>
-                              )}
-                              <span className="rounded-full bg-white px-2.5 py-0.5 font-sans text-[10px] font-medium text-[#514042] border border-[#c5a09b]/30">
-                                {formatModeLabel(turn.responseMode)}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              <span className="font-sans text-xs font-bold text-[#281a1c] tabular-nums">
-                                Score {turn.turnScore}/100
-                              </span>
-                              <AudioPreviewButton
-                                active={isPlaying}
-                                label="Play Turn (TTS)"
-                                activeLabel="Stop Audio"
-                                onClick={() => handlePlayTurn(turn)}
-                              />
-                            </div>
-                          </div>
-
-                          {isPlaying && (
-                            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[#eee5e2]/70 px-3 py-2 border border-[#c5a09b]/40">
-                              <div className="flex items-center gap-2.5">
-                                <WaveformVisualizer
-                                  active
-                                  variant={
-                                    playbackPhase === 'candidate'
-                                      ? 'candidate'
-                                      : 'ai'
-                                  }
-                                  barCount={10}
-                                  className="h-5"
-                                />
-                                <span className="text-xs font-semibold text-[#281a1c]">
-                                  {playbackPhase === 'candidate'
-                                    ? 'Speaking Candidate TTS Response…'
-                                    : 'Speaking AI Interviewer Question…'}
-                                </span>
-                              </div>
-                              <span className="font-sans text-xs font-bold text-[#514042] tabular-nums">
-                                {playbackProgress}%
-                              </span>
-                            </div>
-                          )}
-
-                          <div className="mt-3 space-y-2.5">
-                            <div>
-                              <span className="font-sans text-[10px] font-bold uppercase tracking-[0.1em] text-[#705b5d]">
-                                AI Interviewer
-                              </span>
-                              <p className="mt-0.5 text-xs font-semibold leading-relaxed text-[#281a1c]">
-                                {turn.question}
-                              </p>
-                            </div>
-                            <div className="rounded-xl bg-white p-3 border border-[#c5a09b]/25">
-                              <span className="font-sans text-[10px] font-bold uppercase tracking-[0.1em] text-[#705b5d]">
-                                Candidate Response
-                              </span>
-                              <p className="mt-1 text-xs leading-relaxed text-[#514042]">
-                                {turn.candidateAnswer}
-                              </p>
-                            </div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#705b5d]">
-                              <span>
-                                <strong className="text-[#514042]">
-                                  Rubric Signals:
-                                </strong>{' '}
-                                {turn.rubricSignal}
-                              </span>
-                              <span className="font-sans tabular-nums">
-                                {turn.durationSeconds}s response
-                              </span>
-                            </div>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
+              {!!candidate.previousRounds?.length&&<section className="review-round-picker"><h3>Interview rounds</h3><div role="group" aria-label="Select interview round">{[...(candidate.previousRounds||[])].sort((a,b)=>a.round-b.round).map(round=><button type="button" key={round.round} aria-pressed={selectedRound===round.round} onClick={()=>{handleStopTurnAudio();setSelectedRound(round.round);}}>Round {round.round}<small>{round.overallScore}%</small></button>)}<button type="button" aria-pressed={selectedRound==='current'} onClick={()=>{handleStopTurnAudio();setSelectedRound('current');}}>Round {candidate.interviewRound||1}<small>{candidate.interviewedAt?candidate.overallScore+'%':'Current'}</small></button></div></section>}
+              {archivedRound&&<section className="career-review-panel"><h3>Round {archivedRound.round} · {archivedRound.overallScore}%</h3><p className="career-empty">{new Date(archivedRound.completedAt).toLocaleString()}</p>{archivedRound.summary&&<p className="mt-3">{archivedRound.summary}</p>}<dl className="candidate-review-dates">{COMPETENCY_META.map(meta=><div key={meta.key}><dt>{meta.label}</dt><dd>{archivedRound.scores[meta.key]}%</dd></div>)}</dl></section>}
+              <section className="review-transcript">
+                <header><div><h3>Round {visibleRound} transcript</h3><p>{visibleTranscript.length} {visibleTranscript.length===1?'turn':'turns'} · Question and response playback</p></div></header>
+                {visibleTranscript.length?visibleTranscript.map((turn,idx)=>renderTranscriptTurn(turn,idx)): <div className="review-score-empty">No interview responses recorded yet.</div>}
+              </section>
               </>}
-              {tab==='notes' && <div className="surface-card rounded-3xl p-5 space-y-3">
+              {mode==='review'&&tab==='notes' && <div className="review-notes-panel space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="recruiter-notes-input"
-                    className="font-display text-sm font-bold text-[#281a1c]"
+                    className="review-notes-title"
                   >
                     Recruiter notes
                   </label>
                   {notesSavedBanner && (
                     <span
                       role="status"
-                      className="inline-flex items-center gap-1 rounded-full bg-[#d1876d]/35 px-2.5 py-0.5 font-sans text-xs font-semibold text-[#281a1c]"
+                      className="review-notes-saved"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5 text-[#aa2630]" />
                       Saved
@@ -571,7 +379,7 @@ export function CandidateScorecardDrawer({
                   value={notesDraft}
                   onChange={(e) => setNotesDraft(e.target.value)}
                   placeholder="Add hiring manager calibration notes, interview panel scheduling context, or follow-up prompts…"
-                  className="w-full rounded-2xl border border-[#c5a09b]/45 bg-white p-3.5 text-sm text-[#281a1c] placeholder:text-[#705b5d] focus:border-[#aa2630] focus:ring-2 focus:ring-[#aa2630]/20 focus:outline-none transition-colors"
+                  className="review-notes-input"
                 />
                 {notesError&&<p role="alert" className="profile-error">{notesError}</p>}
                 <div className="flex justify-end">
@@ -588,12 +396,12 @@ export function CandidateScorecardDrawer({
               </div>}
             </div>
               {/* Quick Decision Actions */}
-              <div className="candidate-decision-footer">
+              {mode==='review'&&<div className="candidate-decision-footer">
                 <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.12em] text-[#705b5d]">
-                  Pipeline Decision
+                  Application status
                 </span>
-                <div className="candidate-decision-actions"><span className="candidate-plain-status" data-status={candidate.status}>{candidate.status}</span><SelectDropdown ariaLabel="Pipeline decision" openUpward value={decisionChoice??candidate.status} disabled={decisionBusy} options={[{value:'Screening passed',label:'Pass screening'},{value:'Hired',label:'Mark hired'},{value:'Shortlisted',label:'Shortlist'},{value:'Advanced',label:'Advance'},{value:'Rejected',label:'Reject'},...(!['Screening passed','Hired','Shortlisted','Advanced','Rejected'].includes(candidate.status)?[{value:candidate.status,label:candidate.status}]:[])]} onChange={value=>setDecisionChoice(value as CandidateStatus)}/><button type="button" className="browse-apply-button" disabled={decisionBusy||!decisionChoice||decisionChoice===candidate.status} onClick={()=>{if(decisionChoice)void decide(decisionChoice)}}>{decisionBusy?'Saving…':'Update status'}</button></div>
-              </div>
+                <div className="candidate-decision-actions"><SelectDropdown stageColors ariaLabel="Pipeline decision" openUpward value={decisionChoice??candidate.status} disabled={decisionBusy} options={[{value:'Screening passed',label:'Pass screening'},{value:'Hired',label:'Mark hired'},{value:'Shortlisted',label:'Shortlist'},{value:'Advanced',label:'Advance'},{value:'Rejected',label:'Reject'},...(!['Screening passed','Hired','Shortlisted','Advanced','Rejected'].includes(candidate.status)?[{value:candidate.status,label:candidate.status}]:[])]} onChange={value=>setDecisionChoice(value as CandidateStatus)}/><button type="button" className="browse-apply-button" disabled={decisionBusy||!decisionChoice||decisionChoice===candidate.status} onClick={()=>{if(decisionChoice)void decide(decisionChoice)}}>{decisionBusy?'Saving…':'Update status'}</button></div>
+              </div>}
       </div>
     </dialog>
   );

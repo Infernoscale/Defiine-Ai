@@ -1,3 +1,4 @@
+import { passedScreening } from '../../utils/screening';
 import { WorkspacePageHeading } from '../dashboard/WorkspacePageHeading';
 import {useEffect,useRef,useState} from 'react';
 import {CalendarDays,Clock,Search,X} from 'lucide-react';
@@ -11,7 +12,7 @@ type Props={templates:InterviewTemplate[];candidates:CandidateRecord[];onSchedul
 export function RecruiterInterviews({templates,candidates,onSchedule,onReview,preview}:Props){
  const [filter,setFilter]=useState<'all'|'upcoming'|'history'>('upcoming');const [query,setQuery]=useState('');const [open,setOpen]=useState(false);const [notice,setNotice]=useState('');const dialog=useRef<HTMLDialogElement>(null);
  useEffect(()=>{const d=dialog.current;if(open&&d&&!d.open)d.showModal();return()=>{if(d?.open)d.close();};},[open]);
- const upcoming=candidates.flatMap(c=>c.interviewSchedule&&!c.interviewedAt&&!c.interviewTerminatedAt&&c.status!=='Rejected'&&c.status!=='Hired'?[{id:c.id+':upcoming',candidate:c,round:c.interviewRound||1,at:c.interviewSchedule.startsAt,duration:c.interviewSchedule.durationMinutes,status:'Interview scheduled',past:false}]:[]).sort((a,b)=>a.at.localeCompare(b.at));
+ const upcoming=candidates.flatMap(c=>passedScreening(c)&&c.interviewSchedule&&!c.interviewedAt&&!c.interviewTerminatedAt&&c.status!=='Rejected'&&c.status!=='Hired'?[{id:c.id+':upcoming',candidate:c,round:c.interviewRound||1,at:c.interviewSchedule.startsAt,duration:c.interviewSchedule.durationMinutes,status:'Interview scheduled',past:false}]:[]).sort((a,b)=>a.at.localeCompare(b.at));
  const history=candidates.flatMap(c=>[...(c.previousRounds||[]).map(r=>({id:c.id+':'+r.round,candidate:c,round:r.round,at:r.completedAt,duration:r.schedule?.durationMinutes,status:'Interview completed',past:true})),...(c.interviewedAt||c.interviewTerminatedAt?[{id:c.id+':current',candidate:c,round:c.interviewRound||1,at:c.interviewedAt||c.interviewTerminatedAt||'',duration:c.interviewSchedule?.durationMinutes,status:c.interviewedAt?'Interview completed':'Interview ended',past:true}]:[])]).sort((a,b)=>b.at.localeCompare(a.at));
  const rows=(filter==='all'?[...upcoming,...history]:filter==='upcoming'?upcoming:history).filter(r=>[r.candidate.name,r.candidate.roleTitle,r.status].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  return <section className="candidate-interviews-page recruiter-interviews-page"><WorkspacePageHeading section="interviews" title="Interviews" description="Schedule interviews and review completed rounds."><button type="button" className="recruiter-interview-primary" onClick={()=>{setNotice('');setOpen(true)}}>Schedule interview</button></WorkspacePageHeading>{notice&&<p role="status">{notice}</p>}

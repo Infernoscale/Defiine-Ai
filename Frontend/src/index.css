@@ -2082,3 +2082,100 @@ html:has(.workspace-global-header),body:has(.workspace-global-header){height:100
  .workspace-shell .workspace-requisition-row .requisition-stats {grid-row:auto;}
  .workspace-shell .workspace-requisition-row .requisition-actions button {min-width:0;}
 }
+
+/* V1 requisition row polish: clean left-divider stats & square icon-masked action buttons. */
+.workspace-shell .workspace-requisition-row .requisition-stats {
+  border: 0;
+  border-left: 1px solid var(--ws-border);
+  background: transparent;
+  border-radius: 0;
+  gap: 12px;
+  padding: 0 0 0 18px;
+  overflow: visible;
+}
+.workspace-shell .workspace-requisition-row .requisition-stats > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 4px;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  min-width: 0;
+}
+.workspace-shell .workspace-requisition-row .requisition-stats dt {
+  order: 0;
+  font-size: 12px;
+}
+.workspace-shell .workspace-requisition-row .requisition-stats dd {
+  order: 1;
+  margin: 0;
+  font-size: 21px;
+}
+.workspace-shell .workspace-role-list .workspace-requisition-row > .requisition-actions {
+  grid-template-columns: repeat(2, max-content);
+  justify-content: end;
+  align-items: start;
+  gap: 8px;
+}
+.workspace-shell .requisition-actions > .requisition-action {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 6px;
+}
+.workspace-shell .requisition-action > span {
+  white-space: nowrap;
+  cursor: default;
+  text-align: center;
+  color: var(--ws-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.workspace-shell .workspace-role-list .workspace-requisition-row .requisition-action > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 8px;
+}
+.workspace-shell .requisition-action > button::before {
+  content: "";
+  background-color: currentColor;
+  width: 20px;
+  height: 20px;
+  display: block;
+  -webkit-mask-position: 50%;
+  mask-position: 50%;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.workspace-shell .requisition-action > button[aria-label^="View applicants for "]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'/%3E%3C/svg%3E");
+}
+.workspace-shell .requisition-action > button[aria-label^="Edit posting for "]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m16 3 5 5M4 15.5l-1 5.5 5.5-1L21 7.5a2.1 2.1 0 0 0 0-3l-1.5-1.5a2.1 2.1 0 0 0-3 0L4 15.5Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m16 3 5 5M4 15.5l-1 5.5 5.5-1L21 7.5a2.1 2.1 0 0 0 0-3l-1.5-1.5a2.1 2.1 0 0 0-3 0L4 15.5Z'/%3E%3C/svg%3E");
+}
+@container (max-width: 1040px) {
+  .workspace-shell .workspace-requisition-row .requisition-stats {
+    border: 0;
+    padding: 0;
+  }
+}
+@container (max-width: 560px) {
+  .workspace-shell .workspace-role-list .workspace-requisition-row > .requisition-actions {
+    grid-template-columns: repeat(2, 44px) !important;
+    justify-content: start;
+    gap: 6px !important;
+  }
+}

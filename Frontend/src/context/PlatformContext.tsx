@@ -49,6 +49,8 @@ function previewCandidate(job: InterviewTemplate, name: string, email: string, i
 }
 function linkedPreviewRecords(): CandidateRecord[] {
   const pending = previewCandidate(SEED_PLATFORM_STATE.templates[0], 'Maya Lin', 'candidate@define.ai', 'cand-preview-maya');
+  pending.atsDecision = 'accepted';
+  pending.atsScore = 80;
   pending.interviewSchedule = { startsAt: new Date(Date.now()+86400000*2).toISOString(), durationMinutes: 35 };
   const done = previewCandidate(SEED_PLATFORM_STATE.templates[3], 'Maya Lin', 'candidate@define.ai', 'cand-preview-maya-completed');
   done.appliedAt=new Date(Date.now()-86400000*5).toISOString();done.interviewedAt=new Date(Date.now()-86400000*2).toISOString();done.status='AI Interviewed';done.overallScore=83;
@@ -257,6 +259,21 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('focus', focus);
     return () => { window.removeEventListener('storage',sync); window.removeEventListener('focus',focus); };
   },[authToken,refreshFromBackend]);
+
+  const awaitingScore = state.candidates.some(c => c.atsDecision === 'pending' || c.atsDecision === 'delayed');
+  useEffect(() => {
+    if (!authToken || !awaitingScore || isPreview()) return;
+    let stopped = false;
+    const poll = async () => {
+      if (!document.hidden) await refreshFromBackend();
+      if (!stopped) timer = window.setTimeout(poll, 15000);
+    };
+    let timer = window.setTimeout(poll, 10000);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [awaitingScore, authToken, refreshFromBackend]);
 
   const scheduleInterview = useCallback(async (candidateId: string, startsAt: string, durationMinutes: number,nextRound=false) => {
     if (!authToken || authRole !== 'recruiter') throw new Error('Recruiter account required.');

@@ -5,7 +5,6 @@ import { GitHubConnectedAccount } from "../components/profile/GitHubConnectedAcc
 import { WorkspaceOverview } from '../components/dashboard/WorkspaceOverview';
 import overviewIllustration from '../assets/editorial/application-review-editorial.webp';
 import './workspace-layout-options.css';
-import { CandidatePipeline } from '../components/recruiter/CandidatePipeline';
 import { WorkspaceNotifications } from '../components/dashboard/WorkspaceNotifications';
 import { CandidateTable } from '../components/recruiter/CandidateTable';
 import { CandidateScorecardDrawer } from '../components/recruiter/CandidateScorecardDrawer';
@@ -27,7 +26,6 @@ import {
   Plus,
   Search,
   Settings as SettingsIcon,
-  Star,
   X,
 } from 'lucide-react';
 import { DefineLogo, GradientButton } from '../components/layout/BrandPrimitives';
@@ -46,7 +44,6 @@ type SidebarTab =
   | 'dashboard'
   | 'jobs'
   | 'candidates'
-  | 'shortlisted'
   | 'interviews'
   | 'reports'
   | 'insights'
@@ -59,7 +56,6 @@ const NAV_ITEMS: { id: SidebarTab; label: string; icon: React.ComponentType<{ cl
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'jobs', label: 'Jobs', icon: Briefcase },
   { id: 'candidates', label: 'All candidates', icon: Users },
-  { id: 'shortlisted', label: 'Candidate Pipeline', icon: Star },
   { id: 'interviews', label: 'Interviews', icon: CalendarClock },
   { id: 'reports', label: 'Reports & Insights', icon: BarChart3 },
   { id: 'profile', label: 'Company Profile', icon: Building2 },
@@ -128,6 +124,8 @@ export function CompanyDashboardPage() {
   const appearance = useWorkspaceAppearance();
   const [settingsSection, setSettingsSection] = useState<SettingsSection|undefined>(()=>new URLSearchParams(window.location.search).get('section')==='security'?'security':undefined);
   const [profileId,setProfileId]=useState<string|null>(null);
+  const [reviewMode,setReviewMode]=useState<'profile'|'review'>('review');
+  const [reviewTab,setReviewTab]=useState<'applications'|'history'>('applications');
   const [directoryRole,setDirectoryRole]=useState('all');
   const [roleApplicants,setRoleApplicants]=useState(false);
 
@@ -135,6 +133,14 @@ export function CompanyDashboardPage() {
   const closeProfile=React.useCallback(()=>setProfileId(null),[]);
   function openProfile(id:string, trigger:HTMLElement|null) {
     profileTrigger.current=trigger;
+    setReviewMode('profile');
+    setReviewTab('applications');
+    setProfileId(id);
+  }
+  function openReview(id:string, trigger:HTMLElement|null, tab:'applications'|'history'='applications') {
+    profileTrigger.current=trigger;
+    setReviewMode('review');
+    setReviewTab(tab);
     setProfileId(id);
   }
 
@@ -532,7 +538,7 @@ export function CompanyDashboardPage() {
                 featured={[
                   { id:'jobs', title:'Open roles', metric:requisitions.filter(role => role.openPositions > 0).length, detail:'Review active requisitions and their applications.', overview: `${requisitions.reduce((total, role) => total + role.openPositions, 0)} open positions across requisitions`, action:'View jobs', image:overviewIllustration, onOpen:() => setActiveTab('jobs') },
                   { id:'candidates', title:'New applications', metric:candidates.filter(candidate => candidate.status === 'New').length, detail:'Applications awaiting a first review.', overview: `${candidates.length} total candidate applications`, action:'Review applications', onOpen:() => setActiveTab('candidates') },
-                  { id:'shortlisted', title:'Shortlisted or advanced', metric:aiShortlistedCount, detail:'Candidates who have moved forward.', overview: candidates.length ? `${Math.round(aiShortlistedCount / candidates.length * 100)}% of applications` : 'No applications yet', action:'Open pipeline', onOpen:() => setActiveTab('shortlisted') },
+                  { id:'shortlisted', title:'Shortlisted or advanced', metric:aiShortlistedCount, detail:'Candidates who have moved forward.', overview: candidates.length ? `${Math.round(aiShortlistedCount / candidates.length * 100)}% of applications` : 'No applications yet', action:'View candidates', onOpen:() => { setRoleApplicants(false); setDirectoryRole('all'); setActiveTab('candidates'); } },
                 ]}
                 destinations={[
                   { id:'interviews', title:'Interviews', detail:candidates.filter(candidate => candidate.interviewSchedule && !candidate.interviewedAt && candidate.status !== 'Rejected').length + ' scheduled', action:'View interviews', icon:<CalendarClock/>, onOpen:() => setActiveTab('interviews') },
@@ -587,8 +593,12 @@ export function CompanyDashboardPage() {
                       <div><dt>Avg. score</dt><dd>{req.avgScore > 0 ? `${req.avgScore}%` : '—'}</dd></div>
                     </dl>
                     <div className="requisition-actions">
-                      <button type="button" className="profile-outline-button" onClick={()=>{setRoleApplicants(true);setProfileId(null);setDirectoryRole(req.templateId);setActiveTab('candidates')}} aria-label={'View applicants for '+req.roleTitle}>View applicants</button>
-                      <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(templates.find(t=>t.id===req.templateId)!)}>Edit posting</button>
+                      <div className="requisition-action">
+                        <button type="button" className="profile-outline-button" onClick={()=>{setRoleApplicants(true);setProfileId(null);setDirectoryRole(req.templateId);setActiveTab('candidates')}} aria-label={'View applicants for '+req.roleTitle} title="View applicants" />
+                      </div>
+                      <div className="requisition-action">
+                        <button type="button" className="profile-outline-button" disabled={jobBusy} onClick={()=>openJobForm(templates.find(t=>t.id===req.templateId)!)} aria-label={'Edit posting for '+req.roleTitle} title="Edit posting" />
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -598,33 +608,26 @@ export function CompanyDashboardPage() {
 
           {activeTab === 'candidates' && (
             <section className="candidate-directory space-y-5">
-              <WorkspacePageHeading section="candidates" title="All candidates" description="Select a candidate to review their application, interview and notes."/>
+              <WorkspacePageHeading section="candidates" title="Application pipeline" description="Select a candidate to review their application, interview and notes."/>
               {roleApplicants&&<button type="button" className="profile-text-button" onClick={()=>{setProfileId(null);setRoleApplicants(false);setActiveTab('jobs');}}>← Back to jobs</button>}
               <div className="candidate-review-layout" data-open={false} data-full={roleApplicants}>
                 <div className="candidate-review-list"><CandidateTable candidates={candidates} templates={templates} roleFilter={directoryRole}
-                  onRoleFilterChange={setDirectoryRole} onSelectCandidate={(c,trigger)=>openProfile(c.id,trigger)} /></div>
-                <CandidateScorecardDrawer candidate={candidates.find(c=>c.id===profileId)??null}
-                  voiceSettings={voiceSettings} onClose={closeProfile} onUpdateStatus={updateCandidateStatus}
-                  onUpdateNotes={updateCandidateNotes} applications={candidates} onSelectApplication={setProfileId} returnFocusRef={profileTrigger}/>
+                  onRoleFilterChange={setDirectoryRole} onViewProfile={(c,trigger)=>openProfile(c.id,trigger)} onReview={(c,trigger)=>openReview(c.id,trigger)} /></div>
               </div>
             </section>
           )}
-          {activeTab === 'shortlisted' && <CandidatePipeline candidates={filteredCandidates} templates={templates}
-            onReview={openProfile} onChangeStage={updateCandidateStatus}/>}
+          {activeTab === 'interviews' && <RecruiterInterviews templates={templates} candidates={candidates} onSchedule={scheduleInterview} onReview={(id,trigger)=>openReview(id,trigger,'history')} preview={import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token==='preview-recruiter'}/>}
 
-
-          {activeTab === 'interviews' && <RecruiterInterviews templates={templates} candidates={candidates} onSchedule={scheduleInterview} onReview={openProfile} preview={import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token==='preview-recruiter'}/>}
-
-          {(activeTab==='reports'||activeTab==='insights')&&<section className="space-y-5"><WorkspacePageHeading section="reports" title="Reports &amp; insights" description="Application activity and hiring performance in one place."/><nav className="candidate-directory-tabs" aria-label="Reports and insights"><button type="button" aria-pressed={activeTab==='reports'&&reportView==='reports'} onClick={()=>{setActiveTab('reports');setReportView('reports')}}>Reports</button><button type="button" aria-pressed={activeTab==='insights'||reportView==='insights'} onClick={()=>{setActiveTab('reports');setReportView('insights')}}>Hiring insights</button></nav>{activeTab==='insights'||reportView==='insights'?<RecruiterDashboardCanvas candidates={candidates} visibleCandidates={filteredCandidates} requisitions={requisitions} onReview={id=>openProfile(id,document.activeElement as HTMLElement)} onViewAll={()=>setActiveTab('candidates')}/>:<HiringReports candidates={candidates} templates={templates} onReview={openProfile}/>}</section>}
+          {(activeTab==='reports'||activeTab==='insights')&&<section className="space-y-5"><WorkspacePageHeading section="reports" title="Reports &amp; insights" description="Application activity and hiring performance in one place."/><nav className="candidate-directory-tabs" aria-label="Reports and insights"><button type="button" aria-pressed={activeTab==='reports'&&reportView==='reports'} onClick={()=>{setActiveTab('reports');setReportView('reports')}}>Reports</button><button type="button" aria-pressed={activeTab==='insights'||reportView==='insights'} onClick={()=>{setActiveTab('reports');setReportView('insights')}}>Hiring insights</button></nav>{activeTab==='insights'||reportView==='insights'?<RecruiterDashboardCanvas candidates={candidates} visibleCandidates={filteredCandidates} requisitions={requisitions} onReview={id=>openReview(id,document.activeElement as HTMLElement)} onViewAll={()=>setActiveTab('candidates')}/>:<HiringReports candidates={candidates} templates={templates} onReview={openReview}/>}</section>}
 
           {activeTab === 'profile' && (
             <ProfileSummary onEdit={section => { setSettingsSection(section); setActiveTab('settings'); }} />
           )}
 
-          {activeTab==='notifications'&&<WorkspaceNotifications records={candidates} recruiter={true} onOpen={r=>openProfile(r.id,null)}/>}
+          {activeTab==='notifications'&&<WorkspaceNotifications records={candidates} recruiter={true} onOpen={r=>openReview(r.id,null)}/>}
           {activeTab==='support'&&<WorkspaceSupport name={user?.name??''} email={user?.email??''} preview={import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token?.startsWith('preview-')===true}/>}
           {activeTab === 'settings' && (
-            <ProfileSettings initialSection={settingsSection} appearance={appearance} notifications={<WorkspaceNotifications records={candidates} recruiter={true} onOpen={r=>openProfile(r.id,null)} embedded/>}>
+            <ProfileSettings initialSection={settingsSection} appearance={appearance} notifications={<WorkspaceNotifications records={candidates} recruiter={true} onOpen={r=>openReview(r.id,null)} embedded/>}>
                 <label className="profile-preference-row">
                   <div>
                     <p className="profile-preference-label">
@@ -674,9 +677,9 @@ export function CompanyDashboardPage() {
       </div>
       </div>
 
-      {activeTab!=='candidates'&&<CandidateScorecardDrawer initialTab={activeTab==='interviews'?'history':'profile'} candidate={candidates.find(c=>c.id===profileId)??null}
+      <CandidateScorecardDrawer mode={reviewMode} initialTab={reviewTab} onViewProfile={()=>setReviewMode('profile')} candidate={candidates.find(c=>c.id===profileId)??null}
         voiceSettings={voiceSettings} onClose={closeProfile} onUpdateStatus={updateCandidateStatus}
-        onUpdateNotes={updateCandidateNotes} applications={candidates} onSelectApplication={setProfileId} returnFocusRef={profileTrigger} />}
+        onUpdateNotes={updateCandidateNotes} applications={candidates} onSelectApplication={setProfileId} returnFocusRef={profileTrigger} />
       {showNewJobForm && (
         <div
           role="dialog"

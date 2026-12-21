@@ -42,6 +42,12 @@ export function AccountMenu({ children, name, previewToken, onDashboard, onProfi
   </div>;
 }
 
+/** Display the same theme preference in the global header and the sidebar. */
+export function WorkspaceThemeToggle({dark,toggleTheme}: Pick<ReturnType<typeof useWorkspaceAppearance>,'dark'|'toggleTheme'>) {
+  const label=dark?'Switch to light mode':'Switch to dark mode';
+  return <button type="button" className="workspace-theme-toggle" onClick={toggleTheme} aria-label={label} title={label} aria-pressed={dark}>{dark?<Sun size={19} strokeWidth={1.8}/>:<Moon size={19} strokeWidth={1.8}/>}</button>;
+}
+
 /** Shared footer for both roles; the primary action stays accessible when the rail collapses. */
 export function WorkspaceSidebarControls({ dark, toggleTheme, supportActive, onSupport }: Pick<ReturnType<typeof useWorkspaceAppearance>, 'dark'|'toggleTheme'> & {supportActive:boolean;onSupport:()=>void}) {
   return <div className="workspace-sidebar-footer workspace-controls" aria-label="Workspace utilities">

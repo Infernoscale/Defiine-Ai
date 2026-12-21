@@ -12,7 +12,7 @@ func TestInterviewReminderClaimsSurviveRestart(t *testing.T){
  _,owner,err:=st.RegisterUser("HR","reminder-hr@example.test","ExamplePassword!","recruiter","Company",false);if err!=nil{t.Fatal(err)}
  _,user,err:=st.RegisterUser("Candidate","reminder-candidate@example.test","ExamplePassword!","candidate","",false);if err!=nil{t.Fatal(err)}
  job,_,err:=st.UpsertTemplate(models.InterviewTemplate{HiringOwnerID:owner.ID,RoleTitle:"Engineer",OpenPositions:1,Questions:[]models.InterviewQuestion{{Prompt:"Describe your work"}}});if err!=nil{t.Fatal(err)}
- app,_,err:=st.ApplyForJob(user,job.ID);if err!=nil{t.Fatal(err)}
+ app,_,err:=st.ApplyForJobWithATS(user,job.ID,&models.ATSScreening{Score:75});if err!=nil{t.Fatal(err)}
  now:=time.Now().UTC()
  schedule:=models.InterviewSchedule{StartsAt:now.Add(48*time.Hour).Format(time.RFC3339),DurationMinutes:35}
  if _,err=st.ScheduleInterview(app.ID,schedule,owner.ID);err!=nil{t.Fatal(err)}

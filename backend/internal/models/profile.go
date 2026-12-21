@@ -130,6 +130,7 @@ type CompanyDetails struct {
 
 // ResumeDocument stores structured JSON extracted or submitted for a candidate's resume.
 type ResumeDocument struct {
+ ExtractedFromUpload bool `json:"extractedFromUpload,omitempty"`
 	Summary    string           `json:"summary,omitempty"`
 	Skills     []string         `json:"skills,omitempty"`
 	Experience []map[string]any `json:"experience,omitempty"`

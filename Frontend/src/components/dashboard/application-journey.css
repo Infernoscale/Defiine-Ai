@@ -11,3 +11,34 @@
 .workspace-shell .applied-status-modal .applied-outcome{border:1px solid var(--ws-border,#ddd);border-radius:8px;padding:14px;gap:10px;background:var(--ws-surface,#fff)}
 .ats-screening{margin-top:12px;padding:14px;border:1px solid var(--ws-border,#ddd);border-radius:8px;background:var(--ws-subtle,#f7f7f7)}.ats-screening>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.ats-screening h3{font-size:15px;font-weight:700}.ats-screening strong{font-size:22px;color:#287853}.ats-screening p{font-size:13px;line-height:1.5;margin:8px 0 0}.ats-screening b{font-weight:650}.workspace-shell[data-theme=dark] .ats-screening strong{color:#9ad8af}
 
+/* V1 revised candidate application status modal. */
+.workspace-shell dialog.revised-application-status{width:min(650px,calc(100% - 20px))}
+.workspace-shell .revised-application-status .applied-modal-body{display:grid;gap:14px;padding:18px 20px}
+.workspace-shell .revised-application-status .applied-identity{overflow-wrap:anywhere;min-width:0}
+.workspace-shell .application-status-summary,.workspace-shell .application-screening-summary{border:1px solid var(--ws-border);background:var(--ws-surface);border-radius:9px;min-width:0;padding:16px}
+.workspace-shell .application-status-summary-head,.workspace-shell .application-screening-summary>header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.workspace-shell .application-status-summary-head span,.workspace-shell .application-status-summary-head time{color:var(--ws-muted);font-size:12px}
+.workspace-shell .application-status-summary-head h3{margin-top:4px;font-size:18px;font-weight:650;line-height:1.4}
+.workspace-shell .application-status-summary p,.workspace-shell .application-screening-summary p{overflow-wrap:anywhere;margin-top:6px;font-size:13px;line-height:1.55}
+.workspace-shell .application-screening-summary h3{font-size:15px;font-weight:650}
+.workspace-shell .application-screening-summary>header strong{color:var(--ws-text);white-space:nowrap;font-size:25px;font-weight:700}
+.workspace-shell .application-screening-summary>header small{color:var(--ws-muted);font-size:13px;font-weight:500}
+.workspace-shell .application-screening-summary[data-decision=accepted]>header strong{color:#087047}
+.workspace-shell .application-screening-summary[data-decision=accepted] .application-screening-track>i{background:#087047}
+.workspace-shell .application-screening-summary[data-decision=rejected]>header strong{color:#ae2533}
+.workspace-shell[data-theme=dark] .application-screening-summary[data-decision=accepted]>header strong{color:#81dfb2}
+.workspace-shell[data-theme=dark] .application-screening-summary[data-decision=rejected]>header strong{color:#ff989f}
+.workspace-shell .application-screening-track{background:var(--ws-subtle);border-radius:10px;height:7px;margin-top:12px;overflow:hidden}
+.workspace-shell .application-screening-track>i{background:#aa2630;border-radius:10px;height:100%;display:block}
+.workspace-shell .revised-application-status .application-journey{border-top:0;margin:0;padding:4px 0 0}
+.workspace-shell .revised-application-status .application-journey li{align-items:start;gap:10px;padding:10px 0}
+.workspace-shell .revised-application-status .application-journey li time{color:var(--ws-muted);font-size:12px}
+.workspace-shell .revised-application-status .application-journey li[data-latest=true] .journey-marker{color:#fff;background:#aa2630;border-color:#aa2630}
+.workspace-shell .revised-application-status .application-journey li:not([data-latest=true]) .journey-marker{background:var(--ws-subtle);color:var(--ws-text);border:1px solid var(--ws-border)}
+@media(max-width:700px){
+ .workspace-shell .revised-application-status .applied-modal-body{gap:12px;padding:14px}
+ .workspace-shell .application-status-summary-head{flex-direction:column;gap:6px}
+ .workspace-shell .revised-application-status .application-journey li{grid-template-columns:26px minmax(0,1fr);gap:4px 10px}
+ .workspace-shell .revised-application-status .application-journey li time{grid-column:2}
+}
+

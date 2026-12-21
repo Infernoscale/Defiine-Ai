@@ -128,12 +128,12 @@ export function GradientButton({
 export type StatusLabel = CandidateStatus | 'Open' | 'Draft' | 'In review' | 'Interview' | 'Scheduled' | 'Pending' | 'Completed' | 'Invited';
 
 const STATUS_STYLES: Record<StatusLabel, string> = {
-  New: 'text-[#705b5d]',
-  'Screening passed': 'text-[#166534]',
-  Hired: 'text-[#166534]',
-  'AI Interviewed': 'text-[#a54823]',
-  Shortlisted: 'text-[#633469]',
-  Advanced: 'text-[#166534]',
+  New: 'text-[#875000]',
+  'Screening passed': 'text-[#191919]',
+  Hired: 'text-[#191919]',
+  'AI Interviewed': 'text-[#2359ae]',
+  Shortlisted: 'text-[#087047]',
+  Advanced: 'text-[#7243a2]',
   Rejected: 'text-[#b91c1c]',
   Open: 'text-[#166534]',
   Draft: 'text-[#705b5d]',

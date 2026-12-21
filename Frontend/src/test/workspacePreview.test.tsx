@@ -2,7 +2,14 @@ import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testi
 import { BrowserRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 
+// jsdom lacks the native dialog methods used by both workspace modals.
+if (!HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+}
+
 afterEach(() => {
+  cleanup();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -25,11 +32,17 @@ async function openPreview(path: string, role: string) {
 it('opens a candidate profile from the directory, closes it and changes the navbar theme',async()=>{
   sessionStorage.setItem('defineai_profile_deferred','usr-demo-recruiter:recruiter');
   await openPreview('/company?tab=candidates','recruiter');
-  const rows=await screen.findAllByRole('button',{name:/Inspect scorecard for/},{timeout:5000});
+  const rows=await screen.findAllByRole('button',{name:/View profile/i},{timeout:5000});
   fireEvent.click(rows[0]);
+  const profilePanel=await screen.findByRole('dialog');
+  expect(within(profilePanel).getByRole('heading',{name:'Candidate profile'})).toBeInTheDocument();
+  fireEvent(profilePanel, new Event('cancel', {cancelable:true}));
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  const reviewButtons=await screen.findAllByRole('button',{name:/^Review /i},{timeout:5000});
+  fireEvent.click(reviewButtons[0]);
   const panel=await screen.findByRole('dialog');
-  expect(within(panel).getByRole('button',{name:'Profile',exact:true})).toHaveAttribute('aria-pressed','true');
-  fireEvent.click(within(panel).getByRole('button',{name:'Applications',exact:true}));
+  expect(within(panel).getByRole('heading',{name:'Candidate review'})).toBeInTheDocument();
+  expect(within(panel).getByRole('button',{name:'Applications',exact:true})).toHaveAttribute('aria-pressed','true');
   expect(within(panel).getByText('Applied',{exact:true})).toBeInTheDocument();
   fireEvent.click(within(panel).getByRole('button',{name:'Interview history',exact:true}));
   expect(within(panel).getByRole('heading',{name:'Interview history'})).toBeInTheDocument();
@@ -37,11 +50,13 @@ it('opens a candidate profile from the directory, closes it and changes the navb
   expect(within(panel).getByText('Overall score')).toBeInTheDocument();
   fireEvent.click(within(panel).getByRole('button',{name:'Recruiter notes',exact:true}));
   expect(within(panel).getByLabelText('Recruiter notes')).toBeInTheDocument();
-  fireEvent.keyDown(window,{key:'Escape'});
+  fireEvent.click(within(panel).getByRole('button',{name:'View profile',exact:true}));
+  expect(within(panel).getByRole('heading',{name:'Candidate profile'})).toBeInTheDocument();
+  fireEvent(panel, new Event('cancel', {cancelable:true}));
   await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
   fireEvent.click(screen.getByLabelText('Switch to dark mode'));
   expect(screen.getByLabelText('Switch to light mode')).toBeInTheDocument();
-},15000);
+},30000);
 
 it('opens the active sample directly without a recruiter login',async()=>{
   sessionStorage.setItem('defineai_profile_deferred','usr-demo-candidate:candidate');
@@ -69,7 +84,7 @@ it('shows only the real logo upload option below company details',async()=>{
   await openPreview('/company?tab=settings','recruiter');
   expect(await screen.findByRole('heading',{name:'Company information'})).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Next'}));
-  expect(screen.getByRole('heading',{name:'Recruiter information'})).toBeInTheDocument();
+  expect(screen.getByRole('heading',{name:'Recruiter information',level:2})).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Next'}));
   expect(screen.getByRole('heading',{name:'Links & socials'})).toBeInTheDocument();
   expect(screen.getByRole('textbox',{name:'Website'})).toBeInTheDocument();
@@ -104,6 +119,7 @@ it('fits the whole image, fills the frame, and swaps dimensions on rotation',asy
 it('shares a candidate application and HR scheduling state across preview roles',async()=>{
   sessionStorage.setItem('defineai_profile_deferred','usr-demo-recruiter:recruiter');
   await openPreview('/company?tab=interviews','recruiter');
+  fireEvent.click(await screen.findByRole('button',{name:'Schedule interview'}));
   const heading=await screen.findByRole('heading',{name:'Create an interview'});
   expect(heading).toBeInTheDocument();
   const region=screen.getByRole('region',{name:'Create video interview'});
@@ -112,16 +128,16 @@ it('shares a candidate application and HR scheduling state across preview roles'
   fireEvent.change(within(region).getByLabelText('Interview date'),{target:{value:date}});
   fireEvent.change(within(region).getByLabelText('Start time (local)'),{target:{value:'10:30'}});
   fireEvent.click(within(region).getByRole('button',{name:'Schedule interview'}));
-  expect(await within(region).findByText('Interview scheduled')).toBeInTheDocument();
+  expect(await screen.findByText('Interview scheduled.')).toBeInTheDocument();
   const shared=JSON.parse(localStorage.getItem('defineai_preview_recruitment_v3')||'{}');
   expect(shared.candidates.find((r:{id:string})=>r.id==='cand-preview-maya').interviewSchedule.durationMinutes).toBe(35);
   expect(screen.getByText('Define.ai Talent',{selector:'.workspace-company-identity strong'})).toBeInTheDocument();
   cleanup();
   sessionStorage.setItem('defineai_profile_deferred','usr-demo-candidate:candidate');
   await openPreview('/candidate?tab=upcoming','candidate');
-  expect(await screen.findByRole('heading',{name:'Upcoming Interviews'})).toBeInTheDocument();
+  expect(await screen.findByRole('heading',{name:'Interviews'})).toBeInTheDocument();
   expect(await screen.findByText(/35 min/)).toBeInTheDocument();
-  expect(screen.getByRole('button',{name:'Start Interview'})).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Join interview'})).toBeInTheDocument();
 },15000);
 
 it.each([
@@ -130,7 +146,7 @@ it.each([
 ])('hides the standalone AI tools and provides support alongside theme controls for the %s',async(role,path)=>{
   sessionStorage.setItem('defineai_profile_deferred','usr-demo-'+role+':'+role);
   await openPreview(path,role);
-  const support=await screen.findByRole('button',{name:'Support'});
+  const support=await screen.findByRole('button',{name:'Support'}, {timeout:5000});
   const footer=support.closest('.workspace-sidebar-footer')!;
   expect(within(footer).getByRole('button',{name:'Switch to dark mode'})).toBeInTheDocument();
   for(const name of ['ATS match','Resume extraction','Interview agent']){

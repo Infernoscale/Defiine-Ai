@@ -9,25 +9,26 @@
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 43%);
   align-items: center; gap: 20px; min-height: 220px;
   padding: 30px 34px; border-radius: 10px;
-  background: #f4e9e9; color: #211d1d;
+  background: #eae9e7; color: #252424;
 }
 .workspace-shell .workspace-editorial-copy { position: relative; z-index: 1; min-width: 0; }
 .workspace-shell .workspace-content .workspace-editorial-banner h1,
 .workspace-shell[data-theme=dark] .workspace-content .workspace-editorial-banner h1 {
-  margin: 0; color: #211d1d; font-size: clamp(27px, 3vw, 38px);
+  margin: 0; color: #252424; font-size: clamp(27px, 3vw, 38px);
   line-height: 1.16; font-weight: 700; letter-spacing: -.035em; overflow-wrap: anywhere;
 }
 .workspace-shell .workspace-content .workspace-editorial-banner p {
-  margin: 8px 0 0; color: #605457; font-size: 15px; line-height: 1.6; max-width: 52ch;
+  margin: 8px 0 0; color: #565554; font-size: 15px; line-height: 1.6; max-width: 52ch;
 }
 .workspace-shell .workspace-editorial-art {
   position: absolute; inset: 0 0 0 auto; width: 49%; height: 100%;
   overflow: hidden; z-index: 0; pointer-events: none;
+  mix-blend-mode: multiply;
   mask-image: linear-gradient(90deg, transparent, #000 18%);
 }
 .workspace-shell .workspace-editorial-art img {
   display: block; width: 100%; height: 100%; object-fit: contain; object-position: right center;
-  mix-blend-mode: multiply;
+  filter: contrast(1.10) brightness(1.13);
 }
 .workspace-shell .workspace-editorial-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 12px; }
 /* Keep the independently scrolling settings form usable on shorter viewports. */

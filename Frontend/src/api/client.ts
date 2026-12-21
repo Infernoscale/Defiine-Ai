@@ -221,7 +221,7 @@ export function scheduleCandidateInterview(token: string, candidateId: string, s
 export function fetchMyApplications(token: string): Promise<{ candidates: CandidateRecord[] }> {
   return requestJSON('/api/candidate/applications', { token });
 }
-export type ApplicationEmailDelivery='sent'|'failed'|'unavailable'|'not_needed'|'preview';
+export type ApplicationEmailDelivery='queued'|'sent'|'failed'|'unavailable'|'not_needed'|'preview';
 export function submitApplication(token: string, roleId: string): Promise<{ candidate: CandidateRecord;emailDelivery?:ApplicationEmailDelivery }> {
   // ATS submission includes JD/resume extraction and optional semantic scoring.
   return requestJSON('/api/candidate/applications', { token, method: 'POST', body: JSON.stringify({roleId}),timeoutMs:310000 });
@@ -247,6 +247,7 @@ export async function startInterviewSession(
   totalQuestions: number;
 }> {
   return requestJSON('/api/interviews', {
+    timeoutMs: 95000,
     method: 'POST',
     body: JSON.stringify(payload),
     token,
@@ -255,7 +256,7 @@ export async function startInterviewSession(
 
 export async function submitInterviewTurn(
   interviewId: string,
-  payload: { answer: string; responseMode: ResponseMode; durationSeconds: number },
+  payload: { answer: string; responseMode: ResponseMode; durationSeconds: number; audioB64?:string; telemetry?:Record<string,number|boolean>[] },
   token?: string | null
 ): Promise<{
   interview: InterviewSession;
@@ -267,6 +268,7 @@ export async function submitInterviewTurn(
   nextQuestion: InterviewQuestion | null;
 }> {
   return requestJSON(`/api/interviews/${encodeURIComponent(interviewId)}/respond`, {
+    timeoutMs: 95000,
     method: 'POST',
     body: JSON.stringify(payload),
     token,
@@ -470,3 +472,10 @@ export const completeGitHubLink=(token:string,code:string,state:string)=>request
 
 export const startGoogleLink=(token:string)=>requestJSON<{configured:boolean;authUrl?:string}>('/api/auth/google/link',{method:'POST',token,timeoutMs:15000});
 export const completeGoogleLink=(token:string,code:string,state:string)=>requestJSON<{linked:boolean;user:AuthUser}>('/api/auth/google/callback',{method:'POST',token,body:JSON.stringify({code,state}),timeoutMs:30000});
+
+export function interviewSpeech(token:string,id:string,turn:number,signal:AbortSignal,audioB64?:string){
+ const operation=audioB64?'transcribe':'speak';
+ return requestJSON<{audio_b64:string;text:string}>('/api/interviews/'+encodeURIComponent(id)+'/speech/'+operation,{
+  token,method:'POST',signal,timeoutMs:11000,body:JSON.stringify({turn,audioB64})
+ });
+}
