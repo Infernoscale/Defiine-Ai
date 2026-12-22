@@ -33,3 +33,18 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Python services and local launcher
+.venv*/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.runtime/
+ai_resume_extractor/data/
+ai_resume_extractor/tmp/
+ai_resume_extractor/models/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx

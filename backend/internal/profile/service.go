@@ -349,17 +349,21 @@ func (s *Service) Upload(ctx context.Context, u models.User, kind, name string, 
 		return p, err
 	}
 	old := *slot
-	now := time.Now().UTC().Format(time.RFC3339)
+ var obsolete *models.ProfileFile
+ if kind=="resume"&&old!=nil&&p.ResumeJSON!=nil&&p.ResumeJSON.ExtractedFromUpload{
+  obsolete=p.ResumeJSONFile
+  p.ResumeJSON,p.ResumeJSONFile=nil,nil
+ }
+ now := time.Now().UTC().Format(time.RFC3339)
 	*slot = &models.ProfileFile{Key: key, Name: cleanFilename(name, mime), ContentType: mime, Size: int64(len(data)), UpdatedAt: now}
 	p.UpdatedAt = now
 	if err = s.repo.Save(ctx, u.ID, u.Role, p); err != nil {
 		s.cleanup(key)
 		return models.AccountProfile{}, err
 	}
-	if old != nil {
-		s.cleanup(old.Key)
-	}
-	return p.Public(), nil
+	if obsolete!=nil{s.cleanup(obsolete.Key)}
+ if old!=nil{s.cleanup(old.Key)}
+ return p.Public(),nil
 }
 
 func (s *Service) Open(ctx context.Context, u models.User, kind string) (models.ProfileFile, io.ReadSeekCloser, error) {
@@ -407,7 +411,12 @@ func (s *Service) Delete(ctx context.Context, u models.User, kind string) (model
 		return p, err
 	}
 	old := *slot
-	*slot = nil
+ var obsolete *models.ProfileFile
+ if kind=="resume"&&p.ResumeJSON!=nil&&p.ResumeJSON.ExtractedFromUpload{
+  obsolete=p.ResumeJSONFile
+  p.ResumeJSON,p.ResumeJSONFile=nil,nil
+ }
+ *slot = nil
 	if kind == "resume_json" {
 		p.ResumeJSON = nil
 	} else if kind != "photo" && kind != "cover" {
@@ -420,7 +429,8 @@ func (s *Service) Delete(ctx context.Context, u models.User, kind string) (model
 	if old != nil {
 		s.cleanup(old.Key)
 	}
-	return p.Public(), nil
+	if obsolete!=nil{s.cleanup(obsolete.Key)}
+ return p.Public(),nil
 }
 
 // DownloadURL signs only the object identified by authenticated profile ownership;
@@ -456,6 +466,16 @@ func (s *Service) DownloadURL(ctx context.Context, u models.User, kind string) (
 // SaveResumeJSON persists structured candidate resume JSON in profile metadata
 // and mirrors the JSON document into S3 resumes-json/<userId>/<key>.json when available.
 func (s *Service) SaveResumeJSON(ctx context.Context, u models.User, doc models.ResumeDocument) (models.AccountProfile, error) {
+ return s.saveResumeJSON(ctx,u,doc,"")
+}
+
+// Avoid overwriting an existing candidate document or attaching a result to a replaced upload.
+func (s *Service) CacheExtractedResume(ctx context.Context,u models.User,key string,doc models.ResumeDocument)(models.AccountProfile,error){
+ if key==""{return models.AccountProfile{},ErrInvalid}
+ return s.saveResumeJSON(ctx,u,doc,key)
+}
+
+func (s *Service) saveResumeJSON(ctx context.Context,u models.User,doc models.ResumeDocument,sourceKey string)(models.AccountProfile,error){
 	if u.Role != "candidate" {
 		return models.AccountProfile{}, ErrForbidden
 	}
@@ -466,7 +486,12 @@ func (s *Service) SaveResumeJSON(ctx context.Context, u models.User, doc models.
 		return p, err
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	doc.UpdatedAt = now
+	if sourceKey!="" {
+  if p.Resume==nil||p.Resume.Key!=sourceKey{return models.AccountProfile{},ErrNotFound}
+  if p.ResumeJSON!=nil{return p.Public(),nil}
+ }
+ doc.ExtractedFromUpload=sourceKey!=""
+ doc.UpdatedAt = now
 	rawBytes, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return p, ErrInvalid
@@ -559,4 +584,22 @@ func validateCareer(c *models.CareerProfile) bool {
 		identifiers[v.ID] = true
 	}
 	return true
+}
+
+// SaveScreeningResume preserves the submitted PDF independently of profile edits.
+func (s *Service) SaveScreeningResume(ctx context.Context, userID string, data []byte) (string, error) {
+	var id [16]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return "", err
+	}
+	key := scopedObjectKey(userID, "resume", "application/pdf", hex.EncodeToString(id[:]))
+	return key, s.blobs.Put(ctx, key, bytes.NewReader(data))
+}
+
+func (s *Service) OpenScreeningResume(ctx context.Context, key string) (io.ReadSeekCloser, error) {
+	return s.blobs.Open(ctx, key)
+}
+
+func (s *Service) RemoveScreeningResume(key string) {
+	s.cleanup(key)
 }

@@ -16,6 +16,7 @@ type createInterviewRequest struct {
 }
 
 type respondInterviewRequest struct {
+ store.Media
 	Answer          string `json:"answer"`
 	ResponseMode    string `json:"responseMode"`
 	DurationSeconds int    `json:"durationSeconds"`
@@ -86,7 +87,7 @@ func (s *Server) handleCreateInterview(w http.ResponseWriter, r *http.Request) {
 
 	sess, tpl, err := s.store.CreateInterview(userID, req.CandidateName, req.CandidateEmail, req.RoleID, ac.user!=nil)
 	if err != nil {
-		if errors.Is(err,store.ErrInterviewNotInvited){writeError(w,403,"invitation_required","A scheduled interview invitation is required.");return}
+		if errors.Is(err,store.ErrInterviewNotInvited){writeError(w,403,"invitation_required","An ATS score of at least 75% is required. Later rounds also require an invitation.");return}
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "template_not_found", "Interview template not found.")
 			return
@@ -95,7 +96,9 @@ func (s *Server) handleCreateInterview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var currentQ *models.InterviewQuestion
+	sess, err = s.store.OpenAIInterview(r.Context(),sess,tpl)
+ if err!=nil {writeError(w,503,"interview_ai_unavailable","Unable to start the AI interview. Please retry.");return}
+ var currentQ *models.InterviewQuestion
 	if !sess.ReadyToComplete && sess.CurrentQuestionIndex>=0 && sess.CurrentQuestionIndex<len(tpl.Questions) {
 		q := tpl.Questions[sess.CurrentQuestionIndex]
 		if sess.ActiveFollowUp!=nil{q.Prompt=sess.ActiveFollowUp.Prompt;if ac.user!=nil&&ac.user.Role=="candidate"{q.Prompt=redactPrivateSignal(q.Prompt,sess.ActiveFollowUp.Reason)}}
@@ -103,12 +106,18 @@ func (s *Server) handleCreateInterview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	total:=len(tpl.Questions)
+ index:=sess.CurrentQuestionIndex
+ if sess.AIStage!=""{
+  total+=2;index++
+  if sess.AIStage=="INTRO"{index=0}
+  if !sess.ReadyToComplete{currentQ=&models.InterviewQuestion{Prompt:sess.AIPrompt}}
+ }
  if ac.user!=nil&&ac.user.Role=="candidate" {sess=safeSession(sess);tpl.Questions=[]models.InterviewQuestion{};if currentQ!=nil{currentQ=safeQuestion(currentQ)}}
  writeJSON(w, http.StatusCreated, map[string]any{
 		"interview":       sess,
 		"template":        tpl,
 		"currentQuestion": currentQ,
-		"questionIndex":   sess.CurrentQuestionIndex,
+		"questionIndex":   index,
 		"totalQuestions":  total,
 	})
 }
@@ -126,7 +135,7 @@ func redactPrivateSignal(prompt,reason string) string {
 }
 func safeTurn(turn models.TranscriptTurn)models.TranscriptTurn{
  if turn.IsFollowUp{turn.Question=redactPrivateSignal(turn.Question,turn.FollowUpReason)}
- turn.RubricSignal="";turn.FollowUpReason=""
+ turn.Observations=nil;turn.RubricSignal="";turn.FollowUpReason=""
  return turn
 }
 func safeFollowUp(f *models.ActiveFollowUp)*models.ActiveFollowUp{
@@ -183,7 +192,8 @@ func (s *Server) handleRespondInterview(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON.")
 		return
 	}
-	if strings.TrimSpace(req.Answer) == "" {
+	if len(req.Samples)>1200 || len(req.Audio)>8<<20 || (req.Audio!="" && req.ResponseMode!="voice"){writeError(w,400,"invalid_media","Invalid interview media.");return}
+ if strings.TrimSpace(req.Answer) == "" && req.Audio=="" {
 		writeError(w, http.StatusBadRequest, "empty_answer", "Answer cannot be empty.")
 		return
 	}
@@ -196,7 +206,7 @@ func (s *Server) handleRespondInterview(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	res, err := s.store.RespondInterview(id, req.Answer, mode, req.DurationSeconds)
+	res, err := s.store.RespondWithMedia(r.Context(),id, req.Answer, mode, req.DurationSeconds,req.Media)
 	if err != nil {
 		switch {
 		case errors.Is(err, store.ErrNotFound):
@@ -209,8 +219,14 @@ func (s *Server) handleRespondInterview(w http.ResponseWriter, r *http.Request) 
 			writeError(w,403,"invitation_required","This round is no longer available.")
 		case errors.Is(err, store.ErrSessionCompleted):
 			writeError(w, http.StatusConflict, "session_completed", "Interview session is already completed.")
-		default:
-			writeError(w, http.StatusInternalServerError, "respond_failed", "Failed to evaluate response.")
+		case errors.Is(err,store.ErrAI):
+   writeError(w,503,"ai_unavailable","The interview service is unavailable. Retry this answer.")
+  case errors.Is(err,store.ErrChanged):
+   writeError(w,409,"session_changed","The interview changed. Reopen it to continue.")
+  case errors.Is(err,store.ErrVoice):
+   writeError(w,422,"speech_unavailable","Speech could not be transcribed. Retry or use text.")
+  default:
+   writeError(w, http.StatusInternalServerError, "respond_failed", "Failed to evaluate response.")
 		}
 		return
 	}

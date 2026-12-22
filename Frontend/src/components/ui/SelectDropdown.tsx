@@ -24,6 +24,7 @@ interface SelectDropdownProps {
   searchable?: boolean;
   searchPlaceholder?: string;
   openUpward?: boolean;
+  stageColors?: boolean;
 }
 export function SelectDropdown({
   id,
@@ -36,6 +37,7 @@ export function SelectDropdown({
   searchable = false,
   searchPlaceholder = "Search…",
   openUpward = false,
+  stageColors = false,
 }: SelectDropdownProps) {
   const root = useRef<HTMLDivElement>(null),
     trigger = useRef<HTMLButtonElement>(null),
@@ -131,23 +133,26 @@ export function SelectDropdown({
         aria-controls={open ? listId : undefined}
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
-        className="define-select-trigger flex w-full min-h-[40px] items-center justify-between gap-2 rounded-lg border border-[#e5d9d4] bg-white px-3 py-2 text-sm transition-colors hover:border-[#c5a09b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current cursor-pointer"
+        className={
+          "define-select-trigger flex w-full min-h-[44px] items-center justify-between gap-2 rounded-[8px] border bg-white px-3.5 py-2.5 text-sm transition-colors outline-none focus-visible:outline-none focus-visible:border-[#aa2630]! focus-visible:ring-2 focus-visible:ring-[#aa2630]/35 hover:border-[#c5a09b] cursor-pointer " +
+          (open ? "border-[#aa2630]!" : "border-[#e5d9d4]")
+        }
         style={{
           background: "var(--ws-surface, #fff)",
           color: "var(--ws-text, #202020)",
-          borderColor: "var(--ws-border,#ddd)",
+          borderColor: open ? "#aa2630" : "var(--ws-border,#ddd)",
         }}
       >
         <span className="flex items-center gap-2 min-w-0">
           {Icon && <Icon size={15} className="shrink-0" />}
-          <span className="truncate">
+          <span className="truncate" data-stage={stageColors?value:undefined}>
             {selected?.displayLabel ?? selected?.label ?? placeholder}
           </span>
         </span>
         <ChevronDown
           size={16}
           className={
-            "shrink-0 transition-transform " + (open ? "rotate-180" : "")
+            "shrink-0 transition-transform " + (open ? "rotate-180 text-[#aa2630] dark:text-[#ff9699]" : "")
           }
         />
       </button>
@@ -157,7 +162,7 @@ export function SelectDropdown({
           role="listbox"
           aria-label={ariaLabel || placeholder}
           className={
-            "define-select-menu absolute z-50 w-full min-w-0 overflow-hidden rounded-lg border shadow-lg " +
+            "define-select-menu absolute z-50 w-full min-w-0 max-w-[calc(100vw-24px)] overflow-hidden rounded-lg border shadow-lg " +
             (openUpward ? "bottom-full mb-1.5" : "top-full mt-1.5")
           }
           style={{
@@ -181,7 +186,7 @@ export function SelectDropdown({
               />
             </div>
           )}
-          <div className="max-h-52 overflow-y-auto p-1">
+          <div className="max-h-80 overflow-y-auto p-1">
             {filtered.length ? (
               filtered.map((o) => {
                 const OptionIcon = o.icon;
@@ -190,15 +195,12 @@ export function SelectDropdown({
                     key={o.value}
                     role="option"
                     aria-selected={o.value === value}
+                    data-stage={stageColors?o.value:undefined}
                     type="button"
-                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-[var(--ws-subtle,#ededed)] focus-visible:bg-[var(--ws-subtle,#ededed)]"
+                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors"
                     style={
                       o.value === value
-                        ? {
-                            background: "#aa2630",
-                            color: "#fff",
-                            fontWeight: 600,
-                          }
+                        ? { fontWeight: 600 }
                         : undefined
                     }
                     onClick={() => {

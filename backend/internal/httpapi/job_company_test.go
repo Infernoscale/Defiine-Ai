@@ -19,6 +19,10 @@ func TestJobCompanyProjectionAndAccess(t *testing.T){
  owner,_,err:=st.RegisterUser("Private Recruiter","private-hr@example.test","ExamplePassword!","recruiter","Example Company",false);if err!=nil{t.Fatal(err)}
  candidate,_,err:=st.RegisterUser("Candidate","job-company@example.test","ExamplePassword!","candidate","",false);if err!=nil{t.Fatal(err)}
  other,_,err:=st.RegisterUser("Other","other-company@example.test","ExamplePassword!","candidate","",false);if err!=nil{t.Fatal(err)}
+ for _,seed:=range store.SeedTemplates(){
+  r:=doJSON(t,h,http.MethodGet,"/api/candidate/jobs/"+seed.ID+"/company",candidate,nil)
+  if r.Code!=200||!strings.Contains(r.Body.String(),"Define.ai Talent"){t.Fatalf("seed %s: %d %s",seed.ID,r.Code,r.Body.String())}
+ }
  details:=models.CompanyDetails{Industry:"Technology",Location:"Mumbai",Website:"https://example.test",Links:map[string]string{"linkedin":"https://example.test/linkedin"}}
  if r:=doJSON(t,h,http.MethodPut,"/api/profile",owner,map[string]any{"company":details});r.Code!=200{t.Fatalf("profile: %d %s",r.Code,r.Body.String())}
  job:=models.InterviewTemplate{RoleTitle:"Engineer",OpenPositions:1,Questions:[]models.InterviewQuestion{{Prompt:"Describe a project"}}}

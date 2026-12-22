@@ -2,7 +2,21 @@
 
 React/Vite frontend and Go backend, with the original uploaded v8 storage changes integrated into v9. The hosted dashboard preview uses isolated sample data. The full-stack application runs with the Go API and your AWS resources.
 
-## Run the full-stack application
+## Start the combined project on Windows
+
+Install Go 1.24+, Node.js with npm and Python 3.12. Keep local credentials in `backend/.env`, `ai_resume_extractor/.env` and `Internt_vcfg/.env`. Configure DynamoDB and private S3 storage for live résumé uploads. Run from the repository root.
+
+```powershell
+.\start.ps1
+```
+
+The launcher installs missing dependencies, creates separate Python environments, reuses healthy listeners and writes logs in `.runtime/`. Open http://127.0.0.1:5173. The main Go API on 8080 calls the ATS service on 8000 and the interview service on 8001. The optional gateway in `Internt_vcfg/backend-go` runs separately if needed. Restart older service processes after changing their code.
+
+Valid applications enter the private store before ATS processing. The worker uses a temporary private copy of the submitted PDF and the original role description. After three failed attempts both dashboards show “Scoring delayed”. Retries start at 15 seconds and double up to 15 minutes. An interrupted worker claim expires after six minutes. A completed accepted score of at least 75% is required to schedule or enter an interview. Use the same backend version for all writers to the AWS snapshot.
+
+## Manual startup
+
+For the full ATS test suite, install `ai_resume_extractor/requirements-test.txt` in its virtual environment. The extra packages run the offline ranking benchmark. Set `NEMOTRON_RERANK_TIMEOUT_SECONDS` in `ai_resume_extractor/.env` to adjust the 90-second reranker timeout. The Go client allows up to 300 seconds per ATS request.
 
 1. In `backend`, copy `.env.example` to `.env`. Configure `AUTH_SECRET` and the SMTP fields for registration and password reset. Configure OAuth credentials only for the providers you enable.
 2. In the same file, configure the AWS settings below. Start the API with Go 1.24 or later using `go run ./cmd/server`.

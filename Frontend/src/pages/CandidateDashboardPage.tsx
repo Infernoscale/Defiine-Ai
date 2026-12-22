@@ -1,13 +1,19 @@
+import {canStartInterview} from '../components/dashboard/CandidateInterviews';
 import { WorkspacePageHeading } from '../components/dashboard/WorkspacePageHeading';
 import { GoogleConnectedAccount } from "../components/profile/GoogleConnectedAccount";
 import { CandidateInterviews } from '../components/dashboard/CandidateInterviews';
 import { WorkspaceOverview } from '../components/dashboard/WorkspaceOverview';
+import {
+  CandidateDataOverview,
+  DashboardViewToggle,
+  useDashboardView,
+} from '../components/dashboard/DashboardDataOverview';
 import overviewIllustration from '../assets/editorial/cta-seeker.webp';
 import './workspace-layout-options.css';
 import { WorkspaceNotifications } from '../components/dashboard/WorkspaceNotifications';
 import {CandidateAvatar} from '../components/profile/ImageFraming';
 import { WorkspaceSupport } from '../components/dashboard/WorkspaceSupport';
-import { AccountMenu, WorkspaceMenuToggle, WorkspaceSidebarControls, useWorkspaceAppearance } from '../components/dashboard/WorkspaceNavigation';
+import { AccountMenu, WorkspaceMenuToggle, WorkspaceSidebarControls, WorkspaceThemeToggle, useWorkspaceAppearance } from '../components/dashboard/WorkspaceNavigation';
 import { ProfileSettings, ProfileSummary, type SettingsSection } from '../components/profile/AccountProfileEditor';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -94,6 +100,7 @@ export function CandidateDashboardPage() {
   const { templates, candidates, voiceSettings, updateVoiceSettings, completeInterview, applyForJob } = usePlatform();
   const navigate = useNavigate();
   const appearance = useWorkspaceAppearance();
+  const [dashboardView, setDashboardView] = useDashboardView('defineai_dashboard_view_candidate');
   const [settingsSection, setSettingsSection] = useState<SettingsSection|undefined>(()=>new URLSearchParams(window.location.search).get('section')==='security'?'security':undefined);
 
   const [activeTab, setActiveTab] = useState<CandidateTab>(() => {
@@ -167,8 +174,8 @@ export function CandidateDashboardPage() {
   }, [templates, appliedRoleIds, myRecords]);
 
   const hasApplied = (id: string) => appliedJobs.some(job => job.id === id);
-  const upcomingJobs = appliedJobs.filter(job => { const record = myRecords.find(r => r.roleId === job.id); return !!record?.interviewSchedule && !record.interviewedAt && !record.interviewTerminatedAt && record.status !== 'Rejected' && record.status !== 'Hired'; });
-  const completedRecords = myRecords.flatMap(r=>[...(r.previousRounds||[]).map(round=>({id:r.id+':'+round.round,roleId:r.roleId,roleTitle:r.roleTitle,round:round.round,overallScore:round.overallScore,completedAt:round.completedAt,duration:round.schedule?.durationMinutes,summary:round.summary||'Interview completed.'})),...(r.interviewedAt?[{id:r.id+':'+(r.interviewRound||1),roleId:r.roleId,roleTitle:r.roleTitle,round:r.interviewRound||1,overallScore:r.overallScore,completedAt:r.interviewedAt,duration:r.interviewSchedule?.durationMinutes,summary:r.summary}]:[])]).sort((a,b)=>b.completedAt.localeCompare(a.completedAt));
+  const upcomingJobs = appliedJobs.filter(job => canStartInterview(myRecords.find(r => r.roleId === job.id)));
+  const completedRecords = myRecords.flatMap(r=>[...(r.previousRounds||[]).map(round=>({id:r.id+':'+round.round,roleId:r.roleId,roleTitle:r.roleTitle,round:round.round,overallScore:round.overallScore,completedAt:round.completedAt,duration:round.schedule?.durationMinutes,summary:round.summary||'Interview completed.',scores:round.scores,transcript:round.transcript||[]})),...(r.interviewedAt?[{id:r.id+':'+(r.interviewRound||1),roleId:r.roleId,roleTitle:r.roleTitle,round:r.interviewRound||1,overallScore:r.overallScore,completedAt:r.interviewedAt,duration:r.interviewSchedule?.durationMinutes,summary:r.summary,scores:r.scores,transcript:r.transcript||[]}]:[])]).sort((a,b)=>b.completedAt.localeCompare(a.completedAt));
   const kpis = useMemo(() => {
     const completed = completedRecords;
     const avgScore =
@@ -204,17 +211,14 @@ export function CandidateDashboardPage() {
     setSelectedJob(null);setReviewJob(null);setActiveTab('applied');
     const atsNotice = typeof applied.atsScore === 'number'
       ? ` ATS score: ${Math.round(applied.atsScore)}/100 (${applied.status === 'Shortlisted' ? 'Accepted for interview' : 'Not shortlisted — minimum 75 required'}).`
-      : '';
+      : applied.atsDecision === 'pending' ? ' ATS processing.' : '';
     setApplyToast(`Application submitted for "${job.roleTitle}".${atsNotice}`+(delivery==="failed"?" Confirmation email failed; your application is saved.":delivery==="unavailable"?" Email confirmation unavailable.":""));
     setTimeout(() => setApplyToast(null), 3500);
   };
 
   const handleStartInterview = (job: InterviewTemplate) => {
     const url = `/candidate/interview/${encodeURIComponent(job.id)}`;
-    const popup = window.open(url, '_blank', 'noopener,noreferrer');
-    if (!popup) {
-      navigate(url);
-    }
+    navigate(url);
   };
 
   const handleSubmitInterviewTurn = (e: React.FormEvent) => {
@@ -295,8 +299,9 @@ export function CandidateDashboardPage() {
     return null;
   }
 
-  const displayName = user?.name || 'Candidate';
+  const displayName = user?.name?.trim() || 'Candidate';
   const avatarInitial = displayName.charAt(0).toUpperCase();
+  const candidateInitials = displayName.split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('') || 'C';
 
 
   const renderSidebarContent = () => (
@@ -307,6 +312,7 @@ export function CandidateDashboardPage() {
           <button type="button" onClick={() => setMobileMenuOpen(false)} aria-label="Close sidebar"><X size={20} aria-hidden="true" /></button>
         </div>
         <nav aria-label="Candidate dashboard navigation" className="workspace-nav space-y-1">
+          <div className="workspace-company-identity workspace-candidate-identity" title={displayName}><CandidateAvatar fallback={candidateInitials} className="profile-logo-preview" /><div><strong>{displayName}</strong><small>Candidate workspace</small></div></div>
           <p className="workspace-nav-label">Candidate workspace</p>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -365,15 +371,17 @@ export function CandidateDashboardPage() {
           </div>
 
           <div className="workspace-header-actions">
+            <WorkspaceThemeToggle {...appearance} />
             <button
               type="button"
               onClick={() => setActiveTab('notifications')}
               aria-label="Notifications"
+              aria-current={activeTab === 'notifications' ? 'page' : undefined}
               className="workspace-notification relative rounded-full border border-[#eee5e2] bg-white p-2 text-[#514042] hover:bg-[#f8f2f0] cursor-pointer"
             >
               <Bell className="h-4 w-4" aria-hidden="true" />
               {kpis.invites > 0 && (
-                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#aa2630]" />
+                <span className="workspace-notification-dot absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#aa2630]" />
               )}
             </button>
 
@@ -736,20 +744,45 @@ export function CandidateDashboardPage() {
             <>
               {activeTab === 'dashboard' && <section className="space-y-5">
                 <WorkspacePageHeading section="dashboard" title="Dashboard" description="Explore opportunities, track your applications, and prepare for upcoming interviews."/>
-                <WorkspaceOverview
-                  featured={[
-                    { id:'browse', title:'Browse jobs', metric:templates.filter(job => jobPostingState(job)==='active').length, detail:'Open roles you can explore.', overview: appliedJobs.length ? `${appliedJobs.length} roles applied to` : 'Start with an open role that fits your skills.', action:'Find jobs', image:overviewIllustration, onOpen:() => setActiveTab('browse') },
-                    { id:'applied', title:'Applications', metric:kpis.applications, detail:myRecords[0] ? 'Latest: ' + myRecords[0].roleTitle : 'Track your submitted applications here.', overview: `${myRecords.filter(record => record.status === 'Shortlisted' || record.status === 'Advanced').length} progressed to the next stage`, action:'View applications', onOpen:() => setActiveTab('applied') },
-                    { id:'upcoming', title:'Upcoming interviews', metric:kpis.invites, detail:kpis.invites ? `${kpis.invites} upcoming interview${kpis.invites === 1 ? '' : 's'} to prepare for.` : 'No upcoming interviews scheduled.', overview: upcomingJobs[0] ? `Upcoming: ${upcomingJobs[0].roleTitle}` : 'New invitations appear here.', action:'View schedule', onOpen:() => setActiveTab('upcoming') },
-                  ]}
-                  destinations={[
-                    { id:'history', title:'Interview history', detail:kpis.completed + ' completed', action:'View interview history', icon:<History/>, onOpen:() => setActiveTab('history') },
-                    { id:'profile', title:'Profile', detail:'Your experience, education, and credentials.', action:'Open profile', icon:<UserIcon/>, onOpen:() => setActiveTab('profile') },
-                    { id:'notifications', title:'Notifications', detail:'Updates to applications and interviews.', action:'View notifications', icon:<Bell/>, onOpen:() => setActiveTab('notifications') },
-                    { id:'settings', title:'Settings', detail:'Manage your details and account preferences.', action:'Open settings', icon:<SettingsIcon/>, onOpen:() => setActiveTab('settings') },
-                    { id:'support', title:'Support', detail:'Get help with the candidate workspace.', action:'Open support', onOpen:() => setActiveTab('support') },
-                  ]}
-                />
+                <div className="flex items-center justify-start">
+                  <DashboardViewToggle value={dashboardView} onChange={setDashboardView} />
+                </div>
+                {dashboardView === 'workspace' ? (
+                  <WorkspaceOverview
+                    featured={[
+                      { id:'browse', title:'Browse jobs', metric:templates.filter(job => jobPostingState(job)==='active').length, detail:'Open roles you can explore.', overview: appliedJobs.length ? `${appliedJobs.length} roles applied to` : 'Start with an open role that fits your skills.', action:'Find jobs', image:overviewIllustration, onOpen:() => setActiveTab('browse') },
+                      { id:'applied', title:'Applications', metric:kpis.applications, detail:myRecords[0] ? 'Latest: ' + myRecords[0].roleTitle : 'Track your submitted applications here.', overview: `${myRecords.filter(record => record.status === 'Shortlisted' || record.status === 'Advanced').length} progressed to the next stage`, action:'View applications', onOpen:() => setActiveTab('applied') },
+                      { id:'upcoming', title:'Upcoming interviews', metric:kpis.invites, detail:kpis.invites ? `${kpis.invites} upcoming interview${kpis.invites === 1 ? '' : 's'} to prepare for.` : 'No upcoming interviews scheduled.', overview: upcomingJobs[0] ? `Upcoming: ${upcomingJobs[0].roleTitle}` : 'New invitations appear here.', action:'View interviews', onOpen:() => setActiveTab('upcoming') },
+                    ]}
+                    destinations={[
+                      { id:'history', title:'Interview history', detail:kpis.completed + ' completed', action:'View interview history', icon:<History/>, onOpen:() => setActiveTab('history') },
+                      { id:'profile', title:'Profile', detail:'Your experience, education, and credentials.', action:'Open profile', icon:<UserIcon/>, onOpen:() => setActiveTab('profile') },
+                      { id:'notifications', title:'Notifications', detail:'Updates to applications and interviews.', action:'View notifications', icon:<Bell/>, onOpen:() => setActiveTab('notifications') },
+                      { id:'settings', title:'Settings', detail:'Manage your details and account preferences.', action:'Open settings', icon:<SettingsIcon/>, onOpen:() => setActiveTab('settings') },
+                      { id:'support', title:'Support', detail:'Get help with the candidate workspace.', action:'Open support', onOpen:() => setActiveTab('support') },
+                    ]}
+                  />
+                ) : (
+                  <CandidateDataOverview
+                    candidateName={displayName}
+                    candidateInitials={candidateInitials}
+                    templates={templates}
+                    appliedJobs={appliedJobs}
+                    myRecords={myRecords}
+                    upcomingJobs={upcomingJobs}
+                    completedRecords={completedRecords}
+                    onOpenProfile={() => setActiveTab('profile')}
+                    onEditProfile={(section) => {
+                      setSettingsSection(section ?? 'basic');
+                      setActiveTab('settings');
+                    }}
+                    onNavigate={(tab) => setActiveTab(tab)}
+                    onOpenApplication={(roleId) => {
+                      setSelectedJob(templates.find((t) => t.id === roleId) || null);
+                      setActiveTab('applied');
+                    }}
+                  />
+                )}
               </section>}
               {activeTab==='browse'&&<BrowseJobs jobs={filteredJobs} allJobs={templates} token={token||''} userId={user?.id||''} hasApplied={hasApplied} onApply={job=>{setReviewJob(job);setApplyError('');}} onTrack={job=>{setSelectedJob(job);setReviewJob(null);setActiveTab('applied');}} formatSalary={formatSalaryRange} reviewJob={reviewJob} onReviewClose={()=>{setReviewJob(null);setApplyError('');}}/>}
               {activeTab==='browse'&&reviewJob&&<ApplicationReview key={reviewJob.id} job={templates.find(t=>t.id===reviewJob.id)||reviewJob} name={user?.name||''} email={user?.email||''} busy={applyBusy} error={applyError} onBack={()=>{setReviewJob(null);setApplyError('');}} onClose={()=>{setReviewJob(null);setApplyError('');}} onEdit={section=>{setSettingsSection(section);setActiveTab('settings');}} onSubmit={()=>void handleApplyJob(templates.find(t=>t.id===reviewJob.id)||reviewJob)}/>}

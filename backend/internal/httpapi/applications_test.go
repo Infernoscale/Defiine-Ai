@@ -2,6 +2,7 @@ package httpapi
 
 import (
  "bytes"
+ "context"
  "encoding/json"
  "io"
  "mime/multipart"
@@ -43,6 +44,13 @@ func TestCandidateApplicationAndSchedule(t *testing.T) {
  route:="/api/recruiter/candidates/"+applied.Candidate.ID+"/schedule"
  if r:=doJSON(t,server,http.MethodPut,route,candidate,schedule);r.Code!=http.StatusForbidden{t.Fatalf("candidate scheduled interview: %d",r.Code)}
  if r:=doJSON(t,server,http.MethodPut,route,otherHR,schedule);r.Code!=404{t.Fatalf("other recruiter scheduled: %d",r.Code)}
+ if r:=doJSON(t,server,http.MethodPut,route,hr,schedule);r.Code!=404{t.Fatal("unscored application scheduled")}
+ eligibleToken,eligible,err:=st.RegisterUser("Eligible","eligible@example.test","TestPassword123!","candidate","",false)
+ if err!=nil{t.Fatal(err)}
+ scored,_,err:=st.ApplyForJobWithATS(eligible,job.ID,&models.ATSScreening{Score:75})
+ if err!=nil{t.Fatal(err)}
+ applied.Candidate = scored
+ route="/api/recruiter/candidates/"+scored.ID+"/schedule"
  if r:=doJSON(t,server,http.MethodPut,route,hr,schedule);r.Code!=http.StatusOK{t.Fatalf("schedule: %d %s",r.Code,r.Body.String())}
  for _, path:=range []string{"/api/recruiter/dashboard","/api/recruiter/candidates","/api/recruiter/scorecards","/api/recruiter/templates","/api/recruiter/requisitions"}{
    r:=doJSON(t,server,http.MethodGet,path,otherHR,nil)
@@ -54,12 +62,12 @@ func TestCandidateApplicationAndSchedule(t *testing.T) {
  if r:=doJSON(t,server,http.MethodPatch,"/api/recruiter/candidates/"+applied.Candidate.ID,hr,map[string]string{"status":"Shortlisted"});r.Code!=200{t.Fatalf("status update: %d",r.Code)}
  schedule.StartsAt=time.Now().Add(48*time.Hour).UTC().Format(time.RFC3339)
  if r:=doJSON(t,server,http.MethodPut,route,hr,schedule);r.Code!=200{t.Fatalf("reschedule: %d",r.Code)}
- response=doJSON(t,server,http.MethodGet,"/api/candidate/applications",candidate,nil)
+ response=doJSON(t,server,http.MethodGet,"/api/candidate/applications",eligibleToken,nil)
  if strings.Contains(response.Body.String(),"private recruiter note"){t.Fatal("candidate received recruiter notes")}
  var mine struct{Candidates []models.CandidateRecord `json:"candidates"`};if err:=json.Unmarshal(response.Body.Bytes(),&mine);err!=nil{t.Fatal(err)}
  if len(mine.Candidates)!=1||mine.Candidates[0].InterviewSchedule==nil||mine.Candidates[0].InterviewSchedule.DurationMinutes!=35{t.Fatal("shared schedule not returned")}
  events:=mine.Candidates[0].Events
- if len(events)!=4||events[0].Kind!="applied"||events[1].Kind!="scheduled"||events[2].Status!="Shortlisted"||events[3].Kind!="rescheduled"||events[3].StartsAt!=schedule.StartsAt {t.Fatalf("unexpected application history: %+v",events)}
+ if len(events)!=4||events[0].Kind!="applied"||events[1].Status!="Shortlisted"||events[2].Kind!="scheduled"||events[3].Kind!="rescheduled"||events[3].StartsAt!=schedule.StartsAt {t.Fatalf("unexpected application history: %+v",events)}
  response=doJSON(t,server,http.MethodGet,"/api/candidate/applications",other,nil)
  mine.Candidates=nil;if err:=json.Unmarshal(response.Body.Bytes(),&mine);err!=nil{t.Fatal(err)};if len(mine.Candidates)!=0{t.Fatal("other applicant accessed record")}
 }
@@ -73,7 +81,7 @@ func TestInterviewInvitationAndReconnect(t *testing.T){
  body:=map[string]string{"roleId":job.ID,"candidateName":u.Name,"candidateEmail":u.Email}
  if r:=doJSON(t,h,http.MethodPost,"/api/interviews",candidate,body);r.Code!=403{t.Fatalf("uninvited start %d",r.Code)}
  if r:=doJSON(t,h,http.MethodPost,"/api/interviews",hr,body);r.Code!=403{t.Fatalf("recruiter start %d",r.Code)}
- app,_,err:=st.ApplyForJob(u,job.ID);if err!=nil{t.Fatal(err)}
+ app,_,err:=st.ApplyForJobWithATS(u,job.ID,&models.ATSScreening{Score:75});if err!=nil{t.Fatal(err)}
  if _,err=st.ScheduleInterview(app.ID,models.InterviewSchedule{StartsAt:time.Now().UTC().Format(time.RFC3339),DurationMinutes:35},owner.ID);err!=nil{t.Fatal(err)}
  start:=func()models.InterviewSession{
   r:=doJSON(t,h,http.MethodPost,"/api/interviews",candidate,body);var out struct{Interview models.InterviewSession}
@@ -110,7 +118,7 @@ func TestMultipleInterviewRoundsPreserveHistory(t *testing.T){
  hr,owner,err:=st.RegisterUser("HR","round-hr@example.test","ExamplePassword!","recruiter","Company",false);if err!=nil{t.Fatal(err)}
  token,u,err:=st.RegisterUser("Applicant","round-user@example.test","ExamplePassword!","candidate","",false);if err!=nil{t.Fatal(err)}
  job,_,err:=st.UpsertTemplate(models.InterviewTemplate{HiringOwnerID:owner.ID,RoleTitle:"Engineer",OpenPositions:1,Questions:[]models.InterviewQuestion{{Prompt:"Describe your work",Competency:"technical"}}});if err!=nil{t.Fatal(err)}
- app,_,err:=st.ApplyForJob(u,job.ID);if err!=nil{t.Fatal(err)}
+ app,_,err:=st.ApplyForJobWithATS(u,job.ID,&models.ATSScreening{Score:75});if err!=nil{t.Fatal(err)}
  schedule:=models.InterviewSchedule{StartsAt:time.Now().Add(time.Hour).UTC().Format(time.RFC3339),DurationMinutes:35}
  if _,err=st.ScheduleInterview(app.ID,schedule,owner.ID);err!=nil{t.Fatal(err)}
  first,_,err:=st.CreateInterview(u.ID,u.Name,u.Email,job.ID,true);if err!=nil{t.Fatal(err)}
@@ -149,6 +157,7 @@ func TestApplicationATSScreeningThreshold(t *testing.T) {
 
  var nextScore float64 = 82.5
  atsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+  if nextScore<0 {w.WriteHeader(http.StatusGatewayTimeout);return}
   if r.URL.Path != "/api/ats/match" || r.Method != http.MethodPost {
    t.Fatalf("unexpected ATS request: %s %s", r.Method, r.URL.Path)
   }
@@ -184,11 +193,13 @@ func TestApplicationATSScreeningThreshold(t *testing.T) {
  }))
  defer atsServer.Close()
 
- h := NewServer(st, Config{
+ cfg := Config{
   StrictAuth: true,
   Profiles:   profiles,
   Workbench:  workbench.NewService(atsServer.URL, ""),
- }).Handler()
+ }
+ srv:=NewServer(st,cfg)
+ h:=srv.Handler()
 
  register := func(name, email, role string) string {
   r := doJSON(t, h, http.MethodPost, "/api/auth/register", "", map[string]string{
@@ -261,6 +272,20 @@ func TestApplicationATSScreeningThreshold(t *testing.T) {
  if err := json.Unmarshal(passResp.Body.Bytes(), &passOut); err != nil {
   t.Fatal(err)
  }
+ original:=passOut.Candidate
+ if original.ATSDecision!="pending" || original.ATSScore!=nil {t.Fatal("submission must be pending")}
+ nextScore=-1
+ if err:=srv.processScreening(context.Background(),time.Now());err!=nil{t.Fatal(err)}
+ st,err=store.New(filepath.Join(root,"ats.json"),"ats-secret-key")
+ if err!=nil{t.Fatal(err)}
+ srv=NewServer(st,cfg)
+ h=srv.Handler()
+ retry:=doJSON(t,h,http.MethodPost,"/api/candidate/applications",candPass,map[string]string{"roleId":job.ID})
+ if retry.Code!=200 {t.Fatal("duplicate after restart")}
+ nextScore=82.5
+ if err:=srv.processScreening(context.Background(),time.Now().Add(time.Minute));err!=nil{t.Fatal(err)}
+ passOut.Candidate,_=st.FindApplication(original.ApplicantID,job.ID)
+ if passOut.Candidate.ID!=original.ID || passOut.Candidate.AppliedAt!=original.AppliedAt || st.HasDueScreening(time.Now().Add(time.Hour)){t.Fatal("retry did not finalize original")}
  if passOut.Candidate.Status != "Shortlisted" || passOut.Candidate.ATSScore == nil || *passOut.Candidate.ATSScore != 82.5 || passOut.Candidate.ATSDecision != "accepted" {
   t.Fatalf("expected Shortlisted with 82.5 ATS score, got %+v", passOut.Candidate)
  }
@@ -275,6 +300,8 @@ func TestApplicationATSScreeningThreshold(t *testing.T) {
  if err := json.Unmarshal(failResp.Body.Bytes(), &failOut); err != nil {
   t.Fatal(err)
  }
+ if err:=srv.processScreening(context.Background(),time.Now());err!=nil{t.Fatal(err)}
+ failOut.Candidate,_=st.FindApplication(failOut.Candidate.ApplicantID,job.ID)
  if failOut.Candidate.Status != "Rejected" || failOut.Candidate.ATSScore == nil || *failOut.Candidate.ATSScore != 64.0 || failOut.Candidate.ATSDecision != "rejected" {
   t.Fatalf("expected Rejected with 64.0 ATS score, got %+v", failOut.Candidate)
  }

@@ -10,6 +10,8 @@ type CompetencyScores struct {
 
 // TranscriptTurn mirrors Frontend/src/types/domain.ts TranscriptTurn.
 type TranscriptTurn struct {
+ Ungraded bool `json:"ungraded,omitempty"`
+ Observations []string `json:"observations,omitempty"`
 	ID              string `json:"id"`
 	QuestionIndex   int    `json:"questionIndex"`
 	Question        string `json:"question"`
@@ -253,6 +255,8 @@ type ActiveFollowUp struct {
 
 // InterviewSession represents a persisted candidate AI interview session.
 type InterviewSession struct {
+ AIStage string `json:"aiStage,omitempty"`
+ AIPrompt string `json:"aiPrompt,omitempty"`
  TerminatedAt string `json:"terminatedAt,omitempty"`
  Round int `json:"round,omitempty"`
  ApplicationID string `json:"applicationId,omitempty"`

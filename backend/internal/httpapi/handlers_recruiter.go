@@ -161,6 +161,10 @@ func (s *Server) handlePatchCandidate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err,store.ErrInterviewNotReady){writeError(w,409,"interview_not_ready","An interview must be completed first.");return}
+		if errors.Is(err, store.ErrScreeningPending) {
+			writeError(w, http.StatusConflict, "ats_pending", "Wait for ATS screening before advancing this application.")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "candidate_patch_failed", "Failed to update candidate.")
 		return
 	}

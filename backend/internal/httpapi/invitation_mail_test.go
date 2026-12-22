@@ -25,7 +25,7 @@ func TestInterviewInvitationDeliveryIsSeparateFromSchedule(t *testing.T){
  _,u,err:=st.RegisterUser("Applicant","invitation-applicant@example.test","ExamplePassword!","candidate","",false);if err!=nil{t.Fatal(err)}
  other,_,err:=st.RegisterUser("Other","invitation-other@example.test","ExamplePassword!","recruiter","Other",false);if err!=nil{t.Fatal(err)}
  job,_,err:=st.UpsertTemplate(models.InterviewTemplate{HiringOwnerID:owner.ID,RoleTitle:"Engineer",OpenPositions:1,Questions:[]models.InterviewQuestion{{Prompt:"Describe your work"}}});if err!=nil{t.Fatal(err)}
- app,_,err:=st.ApplyForJob(u,job.ID);if err!=nil{t.Fatal(err)}
+ app,_,err:=st.ApplyForJobWithATS(u,job.ID,&models.ATSScreening{Score:75});if err!=nil{t.Fatal(err)}
  sender:=&invitationTestSender{}
  h:=NewServer(st,Config{StrictAuth:true,InvitationMailer:sender}).Handler()
  route:="/api/recruiter/candidates/"+app.ID+"/schedule"

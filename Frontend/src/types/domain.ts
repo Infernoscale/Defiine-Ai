@@ -8,6 +8,8 @@ export interface CompetencyScores {
 export type ResponseMode = 'tts' | 'voice' | 'edited-tts';
 
 export interface TranscriptTurn {
+  ungraded?: boolean;
+  observations?: string[];
   id: string;
   questionIndex: number;
   question: string;

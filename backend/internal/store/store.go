@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -31,6 +32,7 @@ var (
 )
 
 type snapshot struct {
+	Screenings map[string]ScreeningTask `json:"screenings,omitempty"`
 	Version       int                        `json:"version"`
 	AuthSecret    string                     `json:"authSecret"`
 	Users         []models.StoredUser        `json:"users"`
@@ -44,10 +46,15 @@ type snapshot struct {
 
 // Store provides thread-safe, atomically persisted state for Define.ai.
 type Store struct {
+ InterviewAIURL string
+ InterviewResume func(context.Context,string,bool)(*models.ResumeDocument,error)
 	mu              sync.RWMutex
 	dataFile        string
 	authSecret      string
 	dynamo          *DynamoBackend
+	dynamoTimestamp    string
+	screenings         map[string]ScreeningTask
+	authSecretOverride string
 	users           []models.StoredUser
 	sessions        map[string]models.AuthSession
 	templates       []models.InterviewTemplate
@@ -66,6 +73,7 @@ func New(dataFile, envAuthSecret string) (*Store, error) {
 func NewWithDynamo(dataFile, envAuthSecret string, dynamoCfg DynamoConfig) (*Store, error) {
 	s := &Store{
 		dataFile: dataFile,
+		authSecretOverride: envAuthSecret,
 		sessions: make(map[string]models.AuthSession),
 	}
 
@@ -88,9 +96,10 @@ func NewWithDynamo(dataFile, envAuthSecret string, dynamoCfg DynamoConfig) (*Sto
 	if s.dynamo != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		snap, err := s.dynamo.LoadSnapshot(ctx)
+		snap, timestamp, err := s.dynamo.LoadSnapshot(ctx)
 		if err == nil {
 			s.applySnapshotLocked(snap)
+			s.dynamoTimestamp = timestamp
 			if envAuthSecret != "" {
 				s.authSecret = envAuthSecret
 			} else if s.authSecret == "" {
@@ -98,7 +107,6 @@ func NewWithDynamo(dataFile, envAuthSecret string, dynamoCfg DynamoConfig) (*Sto
 				s.authSecret = sec
 			}
 			_ = s.persistLocalLocked(s.buildSnapshotLocked())
-			_ = s.dynamo.ProjectTables(ctx, s.buildSnapshotLocked())
 			return s, nil
 		}
 		if !errors.Is(err, ErrNotFound) {
@@ -135,6 +143,7 @@ func NewWithDynamo(dataFile, envAuthSecret string, dynamoCfg DynamoConfig) (*Sto
 		s.authSecret = sec
 	}
 	s.users = SeedUsers()
+	s.screenings = nil
 	s.templates = SeedTemplates()
 	s.candidates = SeedCandidates()
 	s.interviews = []models.InterviewSession{}
@@ -151,6 +160,34 @@ func NewWithDynamo(dataFile, envAuthSecret string, dynamoCfg DynamoConfig) (*Sto
 // DynamoEnabled reports whether Store is connected to an AWS DynamoDB backend.
 func (s *Store) DynamoEnabled() bool {
 	return s.dynamo != nil
+}
+
+// RefreshFromDynamo reloads state committed by another backend instance.
+func (s *Store) RefreshFromDynamo(ctx context.Context) error {
+	if s.dynamo == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	item, err := s.dynamo.readSnapshot(ctx, "updatedAt,pk")
+	if err != nil {
+		return err
+	}
+	if snapshotTimestamp(item) == s.dynamoTimestamp {
+		return nil
+	}
+	snap, timestamp, err := s.dynamo.LoadSnapshot(ctx)
+	if err != nil {
+		return err
+	}
+	s.applySnapshotLocked(snap)
+	s.dynamoTimestamp = timestamp
+	if s.authSecretOverride != "" {
+		s.authSecret = s.authSecretOverride
+	}
+	return nil
 }
 
 func (s *Store) loadLocked() error {
@@ -179,6 +216,7 @@ func (s *Store) applySnapshotLocked(snap snapshot) {
 			s.sessions[sess.ID] = sess
 		}
 	}
+	s.screenings = snap.Screenings
 	s.templates = snap.Templates
 	if len(s.templates) == 0 {
 		s.templates = SeedTemplates()
@@ -209,6 +247,7 @@ func (s *Store) buildSnapshotLocked() snapshot {
 		Users:           s.users,
 		Sessions:        sessList,
 		Templates:       s.templates,
+		Screenings:      s.screenings,
 		Candidates:      s.candidates,
 		Interviews:      s.interviews,
 		ContactMessages: s.contactMessages,
@@ -218,10 +257,16 @@ func (s *Store) buildSnapshotLocked() snapshot {
 
 func (s *Store) persistLocked() error {
 	snap := s.buildSnapshotLocked()
-	if err := s.persistLocalLocked(snap); err != nil {
+	if s.dynamo == nil {
+		return s.persistLocalLocked(snap)
+	}
+	if err := s.persistDynamoLocked(snap); err != nil {
 		return err
 	}
-	return s.persistDynamoLocked(snap)
+	if err := s.persistLocalLocked(snap); err != nil {
+		log.Printf("refresh local store mirror: %v", err)
+	}
+	return nil
 }
 
 func (s *Store) persistDynamoLocked(snap snapshot) error {
@@ -230,7 +275,15 @@ func (s *Store) persistDynamoLocked(snap snapshot) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return s.dynamo.SaveSnapshot(ctx, snap)
+	timestamp, err := s.dynamo.SaveSnapshot(ctx, snap, s.dynamoTimestamp)
+	if err != nil {
+		return err
+	}
+	s.dynamoTimestamp = timestamp
+	if err := s.dynamo.ProjectTables(ctx, snap); err != nil {
+		log.Printf("refresh DynamoDB projection tables: %v", err)
+	}
+	return nil
 }
 
 func (s *Store) persistLocalLocked(snap snapshot) error {
@@ -702,7 +755,7 @@ func (s *Store) CreateInterview(userID, candidateName, candidateEmail, roleID st
 	if len(requireInvitation)>0 && requireInvitation[0] {
 		allowed:=false
 		for _,application:=range s.candidates {
-			if application.ApplicantID==userID && application.RoleID==roleID && application.HiringOwnerID==tpl.HiringOwnerID && application.InterviewSchedule!=nil && application.Status!="Rejected" && application.Status!="Hired" && application.InterviewedAt=="" && application.InterviewTerminatedAt=="" {allowed=true;applicationID=application.ID;round=interviewRound(application.InterviewRound);break}
+			if application.ApplicantID==userID && application.RoleID==roleID && application.HiringOwnerID==tpl.HiringOwnerID && interviewAccess(application) && application.Status!="Rejected" && application.Status!="Hired" && application.InterviewedAt=="" && application.InterviewTerminatedAt=="" {allowed=true;applicationID=application.ID;round=interviewRound(application.InterviewRound);break}
 		}
 		if !allowed{return models.InterviewSession{},models.InterviewTemplate{},ErrInterviewNotInvited}
 		for i,existing:=range s.interviews {
@@ -912,7 +965,7 @@ func (s *Store) CompleteInterview(id, integrityNote string, fallbackTurns []mode
 	}
 
 	if sess.Status == "completed" {
-		eval := adaptive.BuildFinalEvaluation(tpl, sess.Turns)
+		eval := finalEvaluation(tpl, sess.Turns)
 		for _, c := range s.candidates {
 			if c.ID == sess.CandidateRecordID {
 				return sess, c, eval, true, nil
@@ -931,7 +984,7 @@ func (s *Store) CompleteInterview(id, integrityNote string, fallbackTurns []mode
 		return models.InterviewSession{}, models.CandidateRecord{}, models.FinalInterviewEvaluation{}, false, ErrNoTurns
 	}
 
-	eval := adaptive.BuildFinalEvaluation(tpl, sess.Turns)
+	eval := finalEvaluation(tpl, sess.Turns)
 	now := time.Now().UTC().Format(time.RFC3339)
 
 	if strings.TrimSpace(integrityNote) == "" {
@@ -962,7 +1015,10 @@ func (s *Store) CompleteInterview(id, integrityNote string, fallbackTurns []mode
  existingIndex := -1
  for i, application := range s.candidates {
   if application.RoleID == cand.RoleID && ((sess.UserID!=""&&application.ApplicantID==sess.UserID)||(sess.UserID==""&&strings.EqualFold(application.Email,cand.Email))) {
-   existingIndex=i; cand.InterviewRound=interviewRound(application.InterviewRound);cand.PreviousRounds=application.PreviousRounds; cand.Events=appendApplicationEvent(application,models.ApplicationEvent{Kind:"completed",At:now,Round:cand.InterviewRound}); cand.ApplicantID=application.ApplicantID; cand.HiringOwnerID=application.HiringOwnerID; cand.ID=application.ID; cand.AppliedAt=application.AppliedAt; cand.InterviewSchedule=application.InterviewSchedule; if application.Status!="New" && application.Status!="Screening passed" {cand.Status=application.Status}; if application.RecruiterNotes!="" {cand.RecruiterNotes=application.RecruiterNotes}; break
+   existingIndex=i; cand.InterviewRound=interviewRound(application.InterviewRound);cand.PreviousRounds=application.PreviousRounds; cand.Events=appendApplicationEvent(application,models.ApplicationEvent{Kind:"completed",At:now,Round:cand.InterviewRound}); cand.ApplicantID=application.ApplicantID; cand.HiringOwnerID=application.HiringOwnerID; cand.ID=application.ID; cand.AppliedAt=application.AppliedAt; cand.InterviewSchedule=application.InterviewSchedule;
+   cand.ATSScore, cand.ATSDecision, cand.ATSScreenedAt = application.ATSScore, application.ATSDecision, application.ATSScreenedAt
+   cand.ATSMatchedSkills, cand.ATSMissingSkills, cand.ATSRecommendations = application.ATSMatchedSkills, application.ATSMissingSkills, application.ATSRecommendations
+    if application.Status!="New" && application.Status!="Screening passed" {cand.Status=application.Status}; if application.RecruiterNotes!="" {cand.RecruiterNotes=application.RecruiterNotes}; break
   }
  }
 	if existingIndex<0 {cand.Events=[]models.ApplicationEvent{{Kind:"completed",At:now}}}
@@ -1023,6 +1079,9 @@ func (s *Store) UpdateCandidateWithChange(id string, status *string, recruiterNo
 		if s.candidates[i].ID == id && (len(owner)==0 || s.candidates[i].HiringOwnerID==owner[0]) {
 			prior := s.candidates[i]
 			if status != nil && *status!=prior.Status {
+				if (prior.ATSDecision == "pending" || prior.ATSDecision == "delayed") && *status != "Rejected" {
+					return models.CandidateRecord{}, false, ErrScreeningPending
+				}
 				if *status=="AI Interviewed" && prior.InterviewedAt=="" {return models.CandidateRecord{},false,ErrInterviewNotReady}
 				s.candidates[i].Events=appendApplicationEvent(prior,models.ApplicationEvent{Kind:"status",At:time.Now().UTC().Format(time.RFC3339),Status:*status})
 				s.candidates[i].Status = *status

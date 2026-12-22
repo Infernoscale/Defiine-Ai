@@ -24,6 +24,13 @@
   max-width:100%; max-height:100%; min-width:0; min-height:0; object-fit:contain;
   object-position:center; filter:contrast(1.10) brightness(1.13); mix-blend-mode:multiply;
 }
+.workspace-overview .overview-art .adaptive-art-dark { display:none; }
+/* Dark-mode exterior-only cutout on #262626 */
+.workspace-shell[data-theme="dark"] .workspace-overview .overview-art[data-adaptive-art="true"] { background:#262626; }
+.workspace-shell[data-theme="dark"] .workspace-overview .overview-art[data-adaptive-art="true"] .adaptive-art-light { display:none; }
+.workspace-shell[data-theme="dark"] .workspace-overview .overview-art[data-adaptive-art="true"] .adaptive-art-dark {
+  display:block; mix-blend-mode:normal; filter:drop-shadow(0 0 1px rgba(245,240,236,0.55));
+}
 .overview-summary-copy,.overview-destination-copy {
   display:flex; flex:1; flex-direction:column; align-items:stretch; min-width:0; padding:18px; gap:10px;
 }
@@ -47,9 +54,18 @@
   .workspace-shell[data-theme=dark] :is(.overview-summary,.overview-destination):hover { border-color:#777; box-shadow:0 4px 12px #0003; }
 }
 .overview-summary:focus-within,.overview-destination:focus-within { border-color:var(--ws-muted); }
-/* Five equal cards in the candidate grid when there is sufficient room;
-   fewer columns at narrower *workspace* widths, including an open rail. */
-@container workspace-overview (min-width:1280px) { .overview-destinations>div { grid-template-columns:repeat(5,minmax(0,1fr)); } .overview-destinations>div:has(>article:nth-child(6)) { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+/* Keep the approved three-column V1 layout even when the desktop rail collapses.
+   Use available workspace width rather than adding narrow columns. */
+@container workspace-overview (min-width:1280px) {
+  .workspace-overview .overview-art { max-height:220px; }
+  .overview-summary-copy,.overview-destination-copy { padding:22px; }
+}
 @container workspace-overview (max-width:779px) { .overview-featured,.overview-destinations>div { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @container workspace-overview (max-width:479px) { .overview-featured,.overview-destinations>div { grid-template-columns:minmax(0,1fr); } }
 @media(prefers-reduced-motion:reduce) { .overview-summary,.overview-destination{transition:none;transform:none!important} }
+
+@container workspace-overview (max-width:479px) {
+  .workspace-overview { gap:18px; --overview-gap:12px; }
+  .workspace-overview .overview-art { aspect-ratio:2.25 / 1; max-height:155px; }
+  .overview-summary-copy,.overview-destination-copy { padding:16px; gap:8px; }
+}

@@ -48,7 +48,10 @@ func main() {
 		log.Fatalf("failed to initialize store (%s): %v", dataFile, err)
 	}
 
-	profileDir := strings.TrimSpace(os.Getenv("PROFILE_STORAGE_DIR"))
+	st.InterviewAIURL = strings.TrimRight(strings.TrimSpace(os.Getenv("INTERVIEW_AI_URL")), "/")
+ if st.InterviewAIURL == "" { st.InterviewAIURL = "http://127.0.0.1:8001" }
+
+ profileDir := strings.TrimSpace(os.Getenv("PROFILE_STORAGE_DIR"))
 	if profileDir == "" {
 		profileDir = filepath.Join(filepath.Dir(dataFile), "profile-storage")
 	}
@@ -143,6 +146,7 @@ func main() {
 		}
 	}()
 	reminderCtx, stopReminders := context.WithCancel(context.Background())
+	go srv.RunScreenings(reminderCtx)
 	if sender, ok := resetMailer.(mailer.InterviewReminderSender); ok {
 		go notifications.RunReminders(reminderCtx, st, sender, log.Printf)
 	}

@@ -22,15 +22,16 @@ var ErrUnavailable = errors.New("service not configured")
 var ErrUpstream = errors.New("analysis service unavailable")
 
 type ResumeResult struct {
-	Name            string   `json:"name,omitempty"`
-	Summary         string   `json:"summary,omitempty"`
-	Skills          []string `json:"skills"`
-	Education       []string `json:"education,omitempty"`
-	Experience      []string `json:"experience,omitempty"`
-	Score           *float64 `json:"score,omitempty"`
-	MatchedSkills   []string `json:"matchedSkills,omitempty"`
-	MissingSkills   []string `json:"missingSkills,omitempty"`
-	Recommendations []string `json:"recommendations,omitempty"`
+	Parsed          *models.ResumeDocument `json:"-"`
+	Name            string                 `json:"name,omitempty"`
+	Summary         string                 `json:"summary,omitempty"`
+	Skills          []string               `json:"skills"`
+	Education       []string               `json:"education,omitempty"`
+	Experience      []string               `json:"experience,omitempty"`
+	Score           *float64               `json:"score,omitempty"`
+	MatchedSkills   []string               `json:"matchedSkills,omitempty"`
+	MissingSkills   []string               `json:"missingSkills,omitempty"`
+	Recommendations []string               `json:"recommendations,omitempty"`
 }
 type Turn struct {
 	Speaker string `json:"speaker"`
@@ -134,7 +135,7 @@ func FromEnvironment() *Service {
 // backend deadline configurable and longer than a single model response.
 func atsTimeout() time.Duration {
 	seconds, err := strconv.Atoi(strings.TrimSpace(os.Getenv("AI_ATS_TIMEOUT_SECONDS")))
-	if err != nil || seconds <= 0 {
+	if err != nil || seconds <= 0 || seconds > 300 {
 		seconds = 300
 	}
 	return time.Duration(seconds) * time.Second
@@ -255,18 +256,32 @@ func decodeResumeResponse(response map[string]json.RawMessage, kind string, out 
 	decodeStrings(resume, "skills", &out.Skills)
 	decodeStrings(resume, "education", &out.Education)
 	decodeStrings(resume, "experience", &out.Experience)
+	if response["resume_data"] != nil || response["data"] != nil {
+		raw := map[string]any{}
+		for k, v := range resume {
+			var value any
+			if json.Unmarshal(v, &value) == nil {
+				raw[k] = value
+			}
+		}
+		if len(raw) > 0 {
+			out.Parsed = &models.ResumeDocument{Summary: out.Summary, Skills: out.Skills, Raw: raw}
+		}
+	}
 	if kind == "ats" {
 		var score map[string]json.RawMessage
 		if raw, ok := response["ats_score"]; !ok || json.Unmarshal(raw, &score) != nil {
 			return ErrUpstream
 		}
 		var value float64
-		if raw, ok := score["overall_score"]; !ok || json.Unmarshal(raw, &value) != nil || value < 0 || value > 100 {
+		if raw, ok := score["overall_score"]; !ok || string(raw) == "null" || json.Unmarshal(raw, &value) != nil || value < 0 || value > 100 {
 			return ErrUpstream
 		}
 		out.Score = &value
 		decodeStrings(score, "matched_required_skills", &out.MatchedSkills)
-		decodeStrings(score, "matched_preferred_skills", &out.MatchedSkills)
+		var preferred []string
+		decodeStrings(score, "matched_preferred_skills", &preferred)
+		out.MatchedSkills = append(out.MatchedSkills, preferred...)
 		decodeStrings(score, "missing_required_skills", &out.MissingSkills)
 		decodeStrings(score, "recommendations", &out.Recommendations)
 	}
