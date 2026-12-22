@@ -1122,3 +1122,34 @@
   border-radius: 6px;
   color: var(--ws-text, #222);
 }
+
+.browse-role-dialog {
+  width: min(560px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  color: var(--ws-text, #202020);
+  background: var(--ws-surface, #fff);
+  border: 1px solid var(--ws-border, #ddd);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.browse-role-dialog::backdrop {
+  background: rgba(0, 0, 0, .62);
+}
+.browse-role-dialog[open] {
+  display: flex;
+}
+.browse-role-dialog .browse-job-detail {
+  position: static;
+  width: 100%;
+  min-height: 0;
+  max-height: calc(100dvh - 34px);
+  border: 0;
+  border-radius: 0;
+}
+.browse-role-dialog .browse-detail-body {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}

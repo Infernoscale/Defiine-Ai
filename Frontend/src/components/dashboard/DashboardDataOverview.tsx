@@ -66,7 +66,7 @@ export function DashboardViewToggle({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(id)}
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-[5px] px-3.5 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#aa2630] ${
+            className={`inline-flex cursor-pointer items-center gap-2 min-h-[46px] rounded-[5px] px-4 py-2.5 text-[14px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#aa2630] ${
               active
                 ? 'bg-[#aa2630] text-white'
                 : 'text-[var(--ws-muted)] hover:bg-[var(--ws-subtle)] hover:text-[var(--ws-text)]'
@@ -741,3 +741,4 @@ export function CandidateDataOverview({
     </div>
   );
 }
+

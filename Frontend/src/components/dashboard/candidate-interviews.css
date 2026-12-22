@@ -3,3 +3,19 @@
 .account-password-card{transition:background .15s}.account-password-card:hover{background:var(--ws-subtle,#eee)}.account-password-lock-icon{color:#b57b18}.workspace-shell[data-theme=dark] .account-password-lock-icon{color:#f0bf65}
 
 .workspace-shell .candidate-interview-row{padding:13px 16px;row-gap:8px}.workspace-shell .candidate-interview-main{gap:3px}.workspace-shell .candidate-interview-identity h3,.workspace-shell .candidate-interview-identity p{line-height:1.35}.workspace-shell .candidate-interview-round,.workspace-shell .candidate-interview-status{line-height:1.35;margin-block:0}.workspace-shell .candidate-interview-status{gap:5px}.workspace-shell .candidate-interview-summary{margin-block:3px 0}
+
+@container (max-width: 400px) {
+  .workspace-shell .candidate-interviews-page .candidate-interview-identity {
+    align-items: flex-start;
+  }
+  .workspace-shell .candidate-interviews-page .candidate-interview-timing {
+    grid-column: 1;
+    margin-inline-start: 56px;
+    justify-self: stretch;
+    justify-content: flex-start;
+    text-align: left;
+  }
+  .candidate-interviews-page .candidate-interview-timing svg {
+    flex: none;
+  }
+}
