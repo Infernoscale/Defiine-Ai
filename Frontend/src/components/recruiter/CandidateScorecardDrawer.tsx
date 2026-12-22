@@ -1,3 +1,4 @@
+import { MobileTabSelect } from '../ui/MobileTabSelect';
 import { SelectDropdown } from '../ui/SelectDropdown';
 import { SharedProfileIdentity } from "./SharedProfileIdentity";
 import type {ApplicationEmailDelivery} from '../../api/client';
@@ -405,7 +406,8 @@ export function CandidateScorecardDrawer({
 
             {mode==='review'&&decisionError&&<p role="alert" className="profile-error px-5">{decisionError}</p>}
 {mode==='review'&&decisionNotice&&<p role="status" className="px-5">{decisionNotice}</p>}
-            {mode==='review'&&<nav className="candidate-review-tabs" aria-label="Candidate review sections">
+            {mode==='review'&&<MobileTabSelect className="mobile-dialog-tabs" label="Candidate review sections" value={tab} options={([['applications','Applications'],['history','Interview history'],['scorecard','Scorecard'],['notes','Recruiter notes']] as const).map(([value,label])=>({value,label}))} onChange={selectTab}/>}
+            {mode==='review'&&<nav className="candidate-review-tabs responsive-desktop-tabs" aria-label="Candidate review sections">
               {([['applications','Applications'],['history','Interview history'],['scorecard','Scorecard'],['notes','Recruiter notes']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>selectTab(id)}>{label}</button>)}
             </nav>}
             {/* Scrollable Body */}

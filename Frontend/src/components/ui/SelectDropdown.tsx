@@ -45,6 +45,31 @@ export function SelectDropdown({
   const listId = useId();
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState("");
+  const [mobilePlacement, setMobilePlacement] = useState<{ up: boolean; height: number } | null>(null);
+  useEffect(() => {
+    if (!open) { setMobilePlacement(null); return; }
+    const measure = () => {
+      const rect = trigger.current?.getBoundingClientRect();
+      if (!rect || window.innerWidth > 850) { setMobilePlacement(null); return; }
+      const viewport = window.visualViewport;
+      const top = viewport?.offsetTop ?? 0;
+      const bottom = top + (viewport?.height ?? window.innerHeight);
+      const above = Math.max(0, rect.top - top - 14);
+      const below = Math.max(0, bottom - rect.bottom - 14);
+      const up = openUpward ? above >= 80 || above >= below : below < 230 && above > below;
+      const height = Math.max(44, Math.floor((up ? above : below) - (searchable ? 52 : 0)));
+      setMobilePlacement(prev => prev?.up === up && prev.height === height ? prev : { up, height });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    window.visualViewport?.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+      window.visualViewport?.removeEventListener('resize', measure);
+    };
+  }, [open, openUpward, searchable]);
   const selected = options.find((o) => o.value === value);
   const Icon = selected?.icon;
   const filtered = useMemo(
@@ -163,7 +188,7 @@ export function SelectDropdown({
           aria-label={ariaLabel || placeholder}
           className={
             "define-select-menu absolute z-50 w-full min-w-0 max-w-[calc(100vw-24px)] overflow-hidden rounded-lg border shadow-lg " +
-            (openUpward ? "bottom-full mb-1.5" : "top-full mt-1.5")
+            ((mobilePlacement?.up ?? openUpward) ? "bottom-full mb-1.5" : "top-full mt-1.5")
           }
           style={{
             left: 0,
@@ -186,7 +211,7 @@ export function SelectDropdown({
               />
             </div>
           )}
-          <div className="max-h-80 overflow-y-auto p-1">
+          <div className="max-h-80 overflow-y-auto p-1" style={mobilePlacement?{maxHeight:Math.min(320,mobilePlacement.height)}:undefined}>
             {filtered.length ? (
               filtered.map((o) => {
                 const OptionIcon = o.icon;

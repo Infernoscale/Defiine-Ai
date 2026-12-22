@@ -1,3 +1,4 @@
+import { MobileTabSelect } from '../ui/MobileTabSelect';
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { SelectDropdown } from '../ui/SelectDropdown';
@@ -46,7 +47,8 @@ export function CandidateTable({ candidates, templates, roleFilter, onRoleFilter
       : sort === 'activity' ? Date.parse(b.interviewedAt || b.appliedAt) - Date.parse(a.interviewedAt || a.appliedAt)
       : sort === 'date-asc' ? Date.parse(a.appliedAt) - Date.parse(b.appliedAt) : Date.parse(b.appliedAt) - Date.parse(a.appliedAt));
   return <div className="candidate-directory-list">
-    <nav className="candidate-directory-tabs" aria-label="Filter candidates by pipeline status">
+    <MobileTabSelect label="Filter candidates by pipeline status" value={status} options={statuses.map(value=>({value,label:(value==='All'?'All applicants':value==='New'?'New applications':value==='Past'?'Past applicants':value)+' ('+pool.filter(c=>matchesStatus(c,value)).length+')'}))} onChange={setStatus}/>
+    <nav className="candidate-directory-tabs responsive-desktop-tabs" aria-label="Filter candidates by pipeline status">
       {statuses.map(s => <button key={s} type="button" data-stage={s!=='All'&&s!=='Past'?s:undefined} aria-pressed={status === s} onClick={() => setStatus(s)}>{s === 'All' ? 'All applicants' : s === 'New' ? 'New applications' : s === 'Past' ? 'Past applicants' : s}<small>{pool.filter(c => matchesStatus(c, s)).length}</small></button>)}
     </nav>
     <div className="candidate-directory-filters">

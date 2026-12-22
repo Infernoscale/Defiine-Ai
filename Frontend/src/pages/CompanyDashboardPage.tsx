@@ -1,3 +1,4 @@
+import { MobileTabSelect } from '../components/ui/MobileTabSelect';
 import { WorkspacePageHeading } from '../components/dashboard/WorkspacePageHeading';
 import { CalendarField } from '../components/ui/CalendarField';
 import { GoogleConnectedAccount } from "../components/profile/GoogleConnectedAccount";
@@ -600,7 +601,8 @@ export function CompanyDashboardPage() {
                 </GradientButton>
               </WorkspacePageHeading>
 
-              <div className="workspace-pipeline-tabs" aria-label="Job status">
+              <MobileTabSelect label="Job status" value={jobListView} options={([['active','Active jobs'],['scheduled','Scheduled'],['draft','Drafts'],['history','History'],['hidden','Hidden history']] as const).map(([value,label])=>({value,label}))} onChange={setJobListView}/>
+              <div className="workspace-pipeline-tabs responsive-desktop-tabs" aria-label="Job status">
                 {([['active','Active jobs'],['scheduled','Scheduled'],['draft','Drafts'],['history','History'],['hidden','Hidden history']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={jobListView===id} onClick={()=>setJobListView(id)}>{label}</button>)}
               </div>
               {!showNewJobForm&&jobError&&<p role="alert" className="profile-error">{jobError}</p>}
@@ -652,7 +654,7 @@ export function CompanyDashboardPage() {
           )}
           {activeTab === 'interviews' && <RecruiterInterviews templates={templates} candidates={candidates} onSchedule={scheduleInterview} onReview={(id,trigger)=>openReview(id,trigger,'history')} preview={import.meta.env.VITE_APPROVED_PREVIEW==='true'&&token==='preview-recruiter'}/>}
 
-          {(activeTab==='reports'||activeTab==='insights')&&<section className="space-y-5"><WorkspacePageHeading section="reports" title="Reports &amp; insights" description="Application activity and hiring performance in one place."/><nav className="candidate-directory-tabs" aria-label="Reports and insights"><button type="button" aria-pressed={activeTab==='reports'&&reportView==='reports'} onClick={()=>{setActiveTab('reports');setReportView('reports')}}>Reports</button><button type="button" aria-pressed={activeTab==='insights'||reportView==='insights'} onClick={()=>{setActiveTab('reports');setReportView('insights')}}>Hiring insights</button></nav>{activeTab==='insights'||reportView==='insights'?<RecruiterDashboardCanvas candidates={candidates} visibleCandidates={filteredCandidates} requisitions={requisitions} onReview={id=>openReview(id,document.activeElement as HTMLElement)} onViewAll={()=>setActiveTab('candidates')}/>:<HiringReports candidates={candidates} templates={templates} onReview={openReview}/>}</section>}
+          {(activeTab==='reports'||activeTab==='insights')&&<section className="space-y-5"><WorkspacePageHeading section="reports" title="Reports &amp; insights" description="Application activity and hiring performance in one place."/><MobileTabSelect<'reports'|'insights'> label="Reports and insights" value={activeTab==='insights'||reportView==='insights'?'insights':'reports'} options={[{value:'reports',label:'Reports'},{value:'insights',label:'Hiring insights'}]} onChange={value=>{setActiveTab('reports');setReportView(value)}}/><nav className="candidate-directory-tabs responsive-desktop-tabs" aria-label="Reports and insights"><button type="button" aria-pressed={activeTab==='reports'&&reportView==='reports'} onClick={()=>{setActiveTab('reports');setReportView('reports')}}>Reports</button><button type="button" aria-pressed={activeTab==='insights'||reportView==='insights'} onClick={()=>{setActiveTab('reports');setReportView('insights')}}>Hiring insights</button></nav>{activeTab==='insights'||reportView==='insights'?<RecruiterDashboardCanvas candidates={candidates} visibleCandidates={filteredCandidates} requisitions={requisitions} onReview={id=>openReview(id,document.activeElement as HTMLElement)} onViewAll={()=>setActiveTab('candidates')}/>:<HiringReports candidates={candidates} templates={templates} onReview={openReview}/>}</section>}
 
           {activeTab === 'profile' && (
             <ProfileSummary onEdit={section => { setSettingsSection(section); setActiveTab('settings'); }} />
@@ -750,7 +752,8 @@ export function CompanyDashboardPage() {
             </div>
 
             {/* Clean Underline Tabs */}
-            <div className="job-form-tabs flex flex-wrap gap-2 border-b border-bg-canvas px-6 pb-2">
+            <MobileTabSelect className="mobile-dialog-tabs" label="Job posting section" value={String(jobModalStep)} options={[{value:'1',label:'Role & Compensation'},{value:'2',label:'Skills & Description'},{value:'3',label:'AI Questions'}]} onChange={value=>setJobModalStep(Number(value) as 1|2|3)}/>
+            <div className="job-form-tabs responsive-desktop-tabs flex flex-wrap gap-2 border-b border-bg-canvas px-6 pb-2">
               {[
                 { step: 1 as const, label: 'Role & Compensation' },
                 { step: 2 as const, label: 'Skills & Description' },

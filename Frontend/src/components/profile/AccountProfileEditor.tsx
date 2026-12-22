@@ -1,3 +1,4 @@
+import { MobileTabSelect } from '../ui/MobileTabSelect';
 import { WorkspacePageHeading } from '../dashboard/WorkspacePageHeading';
 import { OwnResumeFile } from './ResumeFileRow';
 import {CalendarField} from '../ui/CalendarField';
@@ -7,8 +8,8 @@ import { sampleCareer } from '../../data/sampleCareer';
 import { CareerCertifications, CareerExperience, CertificationEditor, ExperienceEditor, RecordPencil } from './CareerSections';
 import { SelectDropdown } from '../ui/SelectDropdown';
 import {PhotoField,ImageFraming} from './ImageFraming';
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BadgeCheck, Bell, Briefcase, Building2, CalendarClock, ChartNoAxesColumn, CheckCircle2, Circle, FileText, GraduationCap, School, BookOpen, Image as ImageIcon, Link2, Shield, SlidersHorizontal, UploadCloud, Pencil, Plus, Trash2, UserRound, Video, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { BadgeCheck, Bell, Briefcase, Building2, CalendarClock, ChartNoAxesColumn, CheckCircle2, Circle, FileText, GraduationCap, School, BookOpen, Image as ImageIcon, Link2, Shield, SlidersHorizontal, UploadCloud, PanelLeft, Pencil, Plus, Trash2, UserRound, Video, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { GitHubConnectedAccount } from './GitHubConnectedAccount';
@@ -19,6 +20,7 @@ import { emptyCandidate, emptyCompany, emptyResult, newDegree, formatBytes, form
 import './profile.css';
 import './profile-identity.css';
 import candidatePlaceholder from '../../assets/editorial/lobby-voice-portrait.webp';
+import { getAdaptiveArtPair } from '../../assets/themeAdaptiveArt';
 import candidateSetupArt from '../../assets/editorial/signup-candidate.webp';
 import recruiterSetupArt from '../../assets/editorial/signup-hiring.webp';
 import { CoverField, ProfileImageDialog, ProfileMediaDialog, defaultCover, useProfileImage } from './ProfileCover';
@@ -373,7 +375,7 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
     {editingDetails && <div className={onboarding ? 'profile-actions setup-step-actions' : 'profile-actions'}>
       {onboarding && <div className="setup-step-secondary">
         {step > 0 && <button type="button" className="profile-outline-button" disabled={busy} onClick={() => moveToStep(step - 1)}>Back</button>}
-        <button type="button" className="profile-text-button" disabled={busy} onClick={ctx.defer}>Set up later</button>
+        <button type="button" className="profile-outline-button" disabled={busy} onClick={ctx.defer}>Set up later</button>
       </div>}
       <button type="submit" className="hero-cta hero-cta-primary" disabled={busy}>
         {busy ? 'Saving…' : onboarding ? finalStep ? 'Complete setup' : 'Next' : 'Save changes'}
@@ -382,6 +384,7 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
   </form>;
 
   if (!onboarding) return <>{message&&<ProfileSavedToast message={message} onClose={()=>setMessage('')}/>}{savedView ? <div className="profile-section profile-saved-records"><header className="profile-saved-header"><div><h2>{section==='basic'?'Personal information':section==='company'?'Company details':'Education'}</h2><p>Saved information</p></div><RecordPencil label="Edit saved information" onClick={()=>setSavedView(false)}/></header>{section==='basic'?<DetailsList rows={[[ 'Full name',user.name ],['Email address',user.email],['Professional headline',candidate.headline],['Location',candidate.location],['About',candidate.about],['Date of birth',candidate.dateOfBirth],['Address',candidate.address],['Career profile sharing',candidate.shareCareerProfile?'Enabled':'Disabled'],['Document sharing',candidate.shareCareerProfile&&candidate.shareDocuments?'Enabled':'Disabled']]}/>:section==='company'?<DetailsList rows={[[ 'Company',companyName ],['Industry',company.industry],['Company size',company.size],['Location',company.location],['Address',company.address],['About',company.description]]}/>:<EducationContent candidate={candidate} expanded onEdit={()=>setSavedView(false)}/>}</div>:editor}</>;
+  const setupArt = getAdaptiveArtPair(isCandidate?candidateSetupArt:recruiterSetupArt);
   return <div className="profile-settings-layout setup-wizard">
     <div className="setup-rail"><nav className="profile-settings-nav" aria-label="Setup steps">
       {steps.map(({ id, label, Icon }, index) => <button
@@ -401,7 +404,7 @@ export function AccountProfileEditor({ onboarding = false, section: settingsSect
     </nav>
     <aside className="setup-progress-panel"><div className="setup-progress-title"><strong>Setup progress</strong><span>Step {step + 1} of {steps.length}</span></div><progress value={step + 1} max={steps.length} aria-label="Current setup step"/><p>Move between the steps you have reached. You can return to Settings later.</p><div className="setup-account"><span className="profile-logo-preview">{user.name.charAt(0).toUpperCase()}</span><div><strong>{user.name}</strong><small>{user.email}</small></div></div><dl><div><dt>{isCandidate ? 'Résumé' : 'Company logo'}</dt><dd>{(isCandidate ? profile.resume : profile.logo) ? 'Uploaded' : 'Not uploaded'}</dd></div>{isCandidate && <div><dt>Profile photo</dt><dd>{profile.photo ? 'Uploaded' : 'Optional'}</dd></div>}</dl></aside></div>
     <div className="profile-settings-panel setup-illustrated-panel">
-      <div className="setup-row-banner" aria-hidden="true"><img src={isCandidate?candidateSetupArt:recruiterSetupArt} alt="" decoding="async"/></div>
+      <div className="setup-row-banner" data-adaptive-art={setupArt.hasDark} aria-hidden="true"><img className="adaptive-art-light" src={setupArt.light} alt="" decoding="async"/>{setupArt.hasDark&&<img className="adaptive-art-dark" src={setupArt.dark} alt="" decoding="async"/>}</div>
       {editor}
     </div>
   </div>;
@@ -419,6 +422,37 @@ export function ProfileSettings({ children, notifications, appearance, initialSe
   const accountProvider = user?.authProvider;
   const hasPassword = user?.hasPassword ?? (accountProvider !== 'google' && accountProvider !== 'github');
   const [selectedSection, setSection] = useState<SettingsSection | undefined>(initialSection);
+  const [menuPosition, setMenuPosition] = useState<{top:number;left:number}|null>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuNav = useRef<HTMLElement>(null);
+  const menuId = useId();
+  const openMenu = () => {
+    const rect = menuButton.current?.getBoundingClientRect();
+    if (rect) setMenuPosition({top:Math.max(12,Math.min(rect.bottom+8,window.innerHeight-220)),left:Math.max(12,Math.min(rect.left,window.innerWidth-252))});
+  };
+  useEffect(() => {
+    if (!menuPosition) return;
+    const close = () => setMenuPosition(null);
+    const outside = (event:PointerEvent) => {
+      if (!menuNav.current?.contains(event.target as Node) && !menuButton.current?.contains(event.target as Node)) close();
+    };
+    const escape = (event:KeyboardEvent) => {
+      if (event.key === 'Escape') { close(); menuButton.current?.focus(); }
+    };
+    document.addEventListener('pointerdown',outside);
+    document.addEventListener('keydown',escape);
+    window.addEventListener('resize',close);
+    // Close when the workspace scrolls, not while the menu itself scrolls.
+    const scroll = (event:Event) => { if (!menuNav.current?.contains(event.target as Node)) close(); };
+    document.addEventListener('scroll',scroll,true);
+    menuNav.current?.querySelector<HTMLButtonElement>('[aria-current=true]')?.focus();
+    return () => {
+      document.removeEventListener('pointerdown',outside);
+      document.removeEventListener('keydown',escape);
+      window.removeEventListener('resize',close);
+      document.removeEventListener('scroll',scroll,true);
+    };
+  },[menuPosition]);
   const sections = recruiter ? companySections : [...candidateSections.slice(0, 1), ...careerSections, ...candidateSections.slice(1)];
   const menu = [
     ...sections,
@@ -436,15 +470,15 @@ export function ProfileSettings({ children, notifications, appearance, initialSe
   const editing = profileSection;
 
   return <section className="profile-settings">
-    <WorkspacePageHeading section="settings" title="Settings" description={recruiter ? 'Manage your company, recruiter account, and interview preferences.' : 'Manage your profile, documents, and interview preferences.'}/>
+    <WorkspacePageHeading section="settings" title="Settings" titleLeading={<button ref={menuButton} type="button" className="settings-mobile-menu-button profile-outline-button" aria-label={menuPosition?'Close settings sidebar':'Open settings sidebar'} aria-expanded={!!menuPosition} aria-controls={menuId} onClick={()=>menuPosition?setMenuPosition(null):openMenu()}><PanelLeft size={21} aria-hidden="true"/></button>} description={recruiter ? 'Manage your company, recruiter account, and interview preferences.' : 'Manage your profile, documents, and interview preferences.'}/>
     <div className="profile-settings-layout">
-      <nav className="profile-settings-nav" aria-label="Settings sections">
+      <nav id={menuId} ref={menuNav} className="profile-settings-nav settings-responsive-nav" data-mobile-open={!!menuPosition} style={menuPosition?{'--settings-menu-top':menuPosition.top+'px','--settings-menu-left':menuPosition.left+'px'} as CSSProperties:undefined} aria-label="Settings sections">
         {menu.map(({ id, label, Icon }) => <button
           key={id}
           type="button"
           aria-current={section === id ? 'true' : undefined}
           aria-controls="settings-panel"
-          onClick={() => setSection(id)}
+          onClick={() => {setSection(id);if(menuPosition){setMenuPosition(null);menuButton.current?.focus();}}}
         ><span className="settings-icon"><Icon size={19} aria-hidden="true"/></span><span>{label}</span></button>)}
       </nav>
       <section id="settings-panel" className="profile-settings-panel" aria-label={active?.label}>
@@ -581,7 +615,8 @@ export function ProfileSummary({ onEdit, activity }: {
       {media==='cover'&&<ProfileImageDialog src={coverUrl} title="Cover banner" onClose={()=>setMedia(null)}/>}
       {media==='avatar'&&avatarUrl&&<ProfileImageDialog src={avatarUrl} title={recruiter?'Company logo':'Profile photo'} onClose={()=>setMedia(null)}/>}
       {media==='edit'&&<ProfileMediaDialog title="Edit cover banner" onClose={()=>setMedia(null)}><CoverField recruiter={recruiter}/></ProfileMediaDialog>}
-      <nav className="career-profile-tabs" aria-label="Profile sections">
+      <MobileTabSelect className="mobile-profile-tabs" label="Profile sections" value={view} options={[...(recruiter ? ([['overview','Overview'],['organization','Organization'],['recruiter','Recruiter information'],['links','Links & socials']] as const) : ([['overview','Overview'],['experience','Work experience'],['education','Education'],['certifications','Certifications'],['links','Links & socials']] as const)).map(([value,label])=>({value,label})),...(!recruiter?(c?.customSections??[]).map(section=>({value:`custom:${section.id}` as const,label:section.title})):[])]} onChange={setView}/>
+      <nav className="career-profile-tabs responsive-desktop-tabs" aria-label="Profile sections">
         {(recruiter ? ([['overview','Overview'],['organization','Organization'],['recruiter','Recruiter information'],['links','Links & socials']] as const) : ([['overview','Overview'],['experience','Work experience'],['education','Education'],['certifications','Certifications'],['links','Links & socials']] as const)).map(([id,label]) =>
           <button key={id} type="button" aria-current={view === id ? 'true' : undefined} onClick={() => setView(id)}>{label}</button>
         )}

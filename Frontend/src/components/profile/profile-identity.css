@@ -227,3 +227,29 @@
 
 .profile-complete-action { width:100%; }
 .profile-activity > div { grid-template-columns:36px minmax(0,1fr); }
+
+@media (max-width: 850px) {
+  .workspace-shell .profile-overview .profile-overview-heading.identity-hero { overflow: visible; }
+  .workspace-shell .profile-overview .profile-overview-heading.identity-hero:has(.define-select-trigger[aria-expanded=true]) { z-index: 2; }
+  .workspace-shell .identity-hero .identity-cover { border-radius: 11px 11px 0 0; }
+  .workspace-shell .identity-hero .identity-cover { height: clamp(112px, 36vw, 165px); }
+  .workspace-shell .identity-hero .identity-cover-view img { object-fit: contain; }
+  .workspace-shell .identity-hero .profile-identity-main { min-width: 0; }
+  .workspace-shell .identity-hero .identity-avatar-wrap { margin-top: -40px; }
+  .workspace-shell .profile-overview .identity-hero .profile-identity-avatar { width: 80px; height: 80px; }
+  .workspace-shell .identity-hero .identity-copy { min-width: 0; width: 100%; }
+  .workspace-shell .identity-hero .profile-heading-actions {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%; min-width: 0; max-width: 100%; padding: 14px 0 16px;
+    gap: 8px;
+  }
+  .workspace-shell .profile-overview .identity-hero .profile-heading-actions > button {
+    width: 100%; min-width: 0; max-width: 100%; min-height: 44px;
+    padding: 9px 8px; font-size: 13px; white-space: normal;
+    line-height: 1.3; justify-content: center; gap: 5px;
+  }
+  .workspace-shell .identity-hero .profile-heading-actions > button svg { flex: none; }
+}
+@media (max-width: 340px) {
+  .workspace-shell .identity-hero .profile-heading-actions { grid-template-columns: minmax(0, 1fr); }
+}
