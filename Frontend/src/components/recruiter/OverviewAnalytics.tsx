@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import {completedInterviewRounds} from '../../utils/recruitmentReports';
+import {completedInterviewRounds,meanScore} from '../../utils/recruitmentReports';
 import {
   Bar,
   BarChart,
@@ -124,13 +124,7 @@ export function OverviewAnalytics({
             (shortlistedOrAdvanced.filter(c=>completedInterviews.some(r=>r.applicationId===c.id)).length / new Set(completedInterviews.map(r=>r.applicationId)).size) * 100
           )
         : 0;
-    const avgScore =
-      completedInterviews.length > 0
-        ? Math.round(
-            completedInterviews.reduce((sum, c) => sum + c.overallScore, 0) /
-              completedInterviews.length
-          )
-        : 0;
+    const avgScore = meanScore(completedInterviews.map(round => round.overallScore));
     const newSubmissionCount = candidates.filter(
       (c) => c.isNewSubmission
     ).length;
@@ -184,15 +178,15 @@ export function OverviewAnalytics({
   }, [candidates]);
 
   const competencyBenchmarkData = useMemo(() => {
-    const interviewed = metrics.completedInterviews;
-    if (interviewed.length === 0) return [];
-    const count = interviewed.length;
-    const sum = interviewed.reduce(
+    const scores = metrics.completedInterviews.flatMap(round => round.scores ? [round.scores] : []);
+    if (scores.length === 0) return [];
+    const count = scores.length;
+    const sum = scores.reduce(
       (acc, c) => ({
-        technical: acc.technical + c.scores.technical,
-        communication: acc.communication + c.scores.communication,
-        problemSolving: acc.problemSolving + c.scores.problemSolving,
-        roleAlignment: acc.roleAlignment + c.scores.roleAlignment,
+        technical: acc.technical + c.technical,
+        communication: acc.communication + c.communication,
+        problemSolving: acc.problemSolving + c.problemSolving,
+        roleAlignment: acc.roleAlignment + c.roleAlignment,
       }),
       { technical: 0, communication: 0, problemSolving: 0, roleAlignment: 0 }
     );
@@ -315,7 +309,7 @@ export function OverviewAnalytics({
               <Mic className="h-5 w-5 text-[#d1876d]" aria-hidden="true" />
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-[#c5a09b]/30 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#281a1c] border border-[#c5a09b]/60 tabular-nums">
-              Avg {metrics.avgScore}/100
+              {metrics.avgScore === null ? 'No recorded score' : `Avg ${metrics.avgScore}/100`}
             </span>
           </div>
           <p className="mt-4 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#705b5d]">
@@ -606,7 +600,7 @@ export function OverviewAnalytics({
                       </div>
                       <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                         <span className="font-mono text-xs font-bold text-[#281a1c] tabular-nums">
-                          {cand.overallScore > 0 ? `${cand.overallScore}/100` : '—'}
+                          {cand.assessmentPending ? 'Needs review' : cand.overallScore > 0 ? `${cand.overallScore}/100` : '—'}
                         </span>
                         <StatusPill status={cand.status} />
                       </div>

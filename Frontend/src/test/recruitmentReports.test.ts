@@ -10,6 +10,11 @@ describe('Recruitment reports',()=>{
   const completed={...application,interviewedAt:'2026-12-02T12:00:00Z',overallScore:0};
   expect(completedInterviewRounds([completed]).map(r=>r.round)).toEqual([2,1]);
   expect(meanScore(completedInterviewRounds([completed]).map(r=>r.overallScore))).toBe(39);
+  const pending = {...completed, assessmentPending: true};
+  const pendingRounds = completedInterviewRounds([pending]);
+  expect(pendingRounds.map(r=>r.overallScore)).toEqual([null,77]);
+  expect(pendingRounds[0].scores).toBeNull();
+  expect(meanScore(pendingRounds.map(r=>r.overallScore))).toBe(77);
   expect(meanScore([])).toBeNull();
  });
 });

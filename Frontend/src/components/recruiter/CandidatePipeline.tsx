@@ -32,7 +32,7 @@ export function CandidatePipeline({ candidates, templates, onReview, onChangeSta
   const roleMatches = candidates.filter(candidate => role === 'all' || candidate.roleId === role);
   const results = roleMatches.filter(candidate => stage === 'all' || candidate.status === stage).sort((a, b) => {
     if (sort === 'name') return a.name.localeCompare(b.name);
-    if (sort === 'score') return Number(Boolean(b.interviewedAt)) - Number(Boolean(a.interviewedAt)) || b.overallScore - a.overallScore;
+    if (sort === 'score') return Number(Boolean(b.interviewedAt&&!b.assessmentPending)) - Number(Boolean(a.interviewedAt&&!a.assessmentPending)) || b.overallScore - a.overallScore;
     if (sort === 'interview') return (b.interviewedAt ?? '').localeCompare(a.interviewedAt ?? '');
     return (b.interviewedAt || b.appliedAt).localeCompare(a.interviewedAt || a.appliedAt);
   });
@@ -48,7 +48,7 @@ export function CandidatePipeline({ candidates, templates, onReview, onChangeSta
       <small>{candidate.email}</small></div>
   </div>;
   const candidateStage = (value: CandidateStatus) => <span className="pipeline-result-stage">{value}</span>;
-  const score = (candidate: CandidateRecord) => candidate.interviewedAt ? candidate.overallScore + '%' : '—';
+  const score = (candidate: CandidateRecord) => candidate.assessmentPending ? 'Needs review' : candidate.interviewedAt ? candidate.overallScore + '%' : '—';
 
   return <section className="candidate-pipeline pipeline-directory">
     <WorkspacePageHeading section="pipeline" title="Candidate pipeline" description="Review applications and manage candidate stages."/>
