@@ -127,7 +127,7 @@
 .profile-media-dialog { box-sizing:border-box; margin:auto; width:min(760px,calc(100% - 32px)); max-height:calc(100dvh - 32px); overflow:auto; padding:0; border:1px solid var(--account-line,#d5d5d5); border-radius:12px; background:var(--account-surface,#fff); color:var(--account-text,#202020); }
 .profile-media-dialog::backdrop { background:rgb(0 0 0 / .65); }
 .profile-media-dialog-inner { display:grid; gap:18px; padding:20px; }
-.profile-media-dialog-inner>header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.profile-media-dialog-inner>header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-inline:-20px; padding:0 20px 12px; border-bottom:1px solid var(--ws-modal-divider,var(--account-line,#ddd)); }
 .profile-media-dialog-inner>header h2 { font-size:19px; font-weight:650; }
 .profile-media-close { display:grid; place-items:center; width:42px; height:42px; border-radius:7px; }
 .profile-media-close:hover { background:var(--ws-subtle,#eee); }

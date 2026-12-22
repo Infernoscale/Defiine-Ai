@@ -8,7 +8,7 @@ export function MobileTabSelect<T extends string>({ label, value, options, onCha
   className?: string;
 }) {
   return <div className={`mobile-tab-select ${className}`}>
-    <SelectDropdown ariaLabel={label} value={value} options={[...options]} onChange={next => {
+    <SelectDropdown variant="section" ariaLabel={label} value={value} options={[...options]} onChange={next => {
       const option = options.find(item => item.value === next);
       if (option) onChange(option.value);
     }}/>

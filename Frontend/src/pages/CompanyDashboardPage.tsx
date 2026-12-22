@@ -721,15 +721,15 @@ export function CompanyDashboardPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="post-job-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
         >
           <div
-            className="fixed inset-0 bg-black/65 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/65"
             onClick={() => {if(!jobBusy)setShowNewJobForm(false);}}
           />
-          <div className="job-form-modal relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-[#e8dcd7] bg-white shadow-2xl">
+          <div className="job-form-modal relative z-10 flex max-h-[calc(100dvh-24px)] w-full max-w-2xl min-h-0 min-w-0 flex-col rounded-xl border border-[var(--ws-border)] bg-[var(--ws-surface)] text-[var(--ws-text)] shadow-2xl sm:max-h-[calc(100dvh-32px)]">
             {/* Clean Modal Header */}
-            <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--ws-modal-divider,var(--ws-border))] px-4 py-3 sm:px-6 sm:pt-5 sm:pb-4">
               <div>
                 <h2
                   id="post-job-modal-title"
@@ -745,7 +745,7 @@ export function CompanyDashboardPage() {
                 type="button"
                 onClick={() => {if(!jobBusy)setShowNewJobForm(false);}}
                 aria-label="Close modal"
-                className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-tint hover:text-ink-primary cursor-pointer"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-[var(--ws-muted)] hover:bg-[var(--ws-subtle)] hover:text-[var(--ws-text)] cursor-pointer"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -753,7 +753,7 @@ export function CompanyDashboardPage() {
 
             {/* Clean Underline Tabs */}
             <MobileTabSelect className="mobile-dialog-tabs" label="Job posting section" value={String(jobModalStep)} options={[{value:'1',label:'Role & Compensation'},{value:'2',label:'Skills & Description'},{value:'3',label:'AI Questions'}]} onChange={value=>setJobModalStep(Number(value) as 1|2|3)}/>
-            <div className="job-form-tabs responsive-desktop-tabs flex flex-wrap gap-2 border-b border-bg-canvas px-6 pb-2">
+            <div className="job-form-tabs responsive-desktop-tabs flex shrink-0 flex-wrap gap-2 px-6">
               {[
                 { step: 1 as const, label: 'Role & Compensation' },
                 { step: 2 as const, label: 'Skills & Description' },
@@ -779,12 +779,10 @@ export function CompanyDashboardPage() {
 
             <form
               onSubmit={handleCreateJob}
-              className="flex min-h-0 flex-1 flex-col"
+              className="flex min-h-0 min-w-0 flex-[0_1_auto] flex-col"
             >
               <div
-                className={`flex-1 px-6 py-5 space-y-4 ${
-                  'overflow-y-auto'
-                }`}
+                className="job-form-body min-h-0 min-w-0 flex-[0_1_auto] overflow-y-auto overscroll-contain space-y-4 px-4 py-4 sm:px-6 sm:py-5"
               >
                 {jobModalStep === 1 && (
                   <div className="space-y-4">
@@ -1240,9 +1238,9 @@ export function CompanyDashboardPage() {
                 )}
               </div>
 
-              {jobError&&<p className="profile-error px-6" role="alert">{jobError}</p>}
+              {jobError&&<p className="profile-error shrink-0 px-4 sm:px-6" role="alert">{jobError}</p>}
               {/* Footer */}
-              <div className="job-form-footer flex items-center justify-between gap-3 border-t border-bg-canvas px-6 py-4">
+              <div className="job-form-footer flex shrink-0 items-center justify-between gap-3 border-t border-[var(--ws-modal-divider,var(--ws-border))] px-4 py-3 sm:px-6 sm:py-4">
                 <div>
                   {jobModalStep > 1 && (
                     <button

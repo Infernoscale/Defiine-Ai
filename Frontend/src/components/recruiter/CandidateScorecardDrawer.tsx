@@ -182,7 +182,7 @@ export function CandidateScorecardDrawer({
   useEffect(()=>{
     if(!isOpen)return;
     const node=dialogRef.current;node?.showModal();
-    return()=>{node?.close();const trigger=returnFocusRef.current;if(trigger?.isConnected)trigger.focus();};
+    return()=>{node?.close();const trigger=returnFocusRef.current;if(trigger?.isConnected)trigger.focus({preventScroll:true});};
   },[isOpen,returnFocusRef]);
 
   const handleStopTurnAudio = () => {
@@ -278,7 +278,7 @@ export function CandidateScorecardDrawer({
   };
 
   const related = candidate ? applications.filter(a=>candidate.applicantId ? a.applicantId===candidate.applicantId : a.id===candidate.id || (token==='preview-recruiter' && a.email.toLowerCase()===candidate.email.toLowerCase())) : [];
-  const selectTab=(next:typeof tab)=>{handleStopTurnAudio();setTab(next);bodyRef.current?.scrollTo?.({top:0});};
+  const selectTab=(next:typeof tab)=>{if(next===tab)return;handleStopTurnAudio();setTab(next);bodyRef.current?.scrollTo?.({top:0});};
   const renderTranscriptTurn=(turn:TranscriptTurn,idx:number)=>{
     const isPlaying=playingTurnId===turn.id;
     return <article className="review-transcript-turn" data-playing={isPlaying} key={turn.id}>
