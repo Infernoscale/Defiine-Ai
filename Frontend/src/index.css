@@ -1417,7 +1417,7 @@ a:focus-visible .define-brand-wave rect { animation: brand-wave-pulse 860ms ease
 .workspace-shell[data-theme=dark] .interview-integrity-banner {background:#40301a;color:#ffe2a3;border-color:#8b6c32;}
 
 /* Define.ai workspace shell: one full-width header above the secondary navigation. */
-.workspace-shell { --workspace-header-height:72px; --workspace-rail-width:264px; --workspace-chrome:rgba(15,15,15,.94); --workspace-control:40px; }
+.workspace-shell { --workspace-header-height:72px; --workspace-rail-width:275px; --workspace-chrome:rgba(15,15,15,.94); --workspace-control:40px; }
 .workspace-global-header { display:flex; align-items:center; gap:24px; height:var(--workspace-header-height); min-height:var(--workspace-header-height); padding:0 24px 0 12px; background:var(--workspace-chrome); border-bottom:1px solid #353535; }
 .workspace-header-brand { display:flex; align-items:center; gap:12px; flex:0 0 calc(var(--workspace-rail-width) - 12px); min-width:0; }
 .workspace-global-header .workspace-brand { border:0; background:transparent!important; display:flex; align-items:center; padding:0; cursor:pointer; min-width:0; }
@@ -1717,7 +1717,7 @@ a:focus-visible .define-brand-wave rect { animation: brand-wave-pulse 860ms ease
 .workspace-shell .workspace-global-header .workspace-account-trigger:hover,
 .workspace-shell .workspace-global-header .workspace-account-trigger[aria-expanded=true]{background:#ffffff15!important}
 .workspace-shell .workspace-global-header .workspace-account-panel{background:#292a2d;border-color:#ffffff24;border-radius:10px;box-shadow:0 8px 20px #0002}
-.workspace-shell .workspace-body{margin:0 8px 8px;gap:8px}
+.workspace-shell .workspace-body{margin:0 8px 8px;gap:4px}
 .workspace-shell .workspace-body>div:last-child{border-radius:12px}
 .workspace-shell .workspace-body>.workspace-sidebar-frame{overflow:hidden}
 .workspace-shell .workspace-sidebar-sticky{position:relative;top:0;height:100%;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-ms-overflow-style:none}
@@ -2366,8 +2366,9 @@ html:has(.workspace-global-header),body:has(.workspace-global-header){height:100
    keep upper divider fixed, remove extra gap underneath, and align active underline flush with lower divider. */
 .workspace-shell .browse-jobs > .browse-collection-tabs { margin-top: -16px; }
 .workspace-shell .candidate-directory > .candidate-review-layout > .candidate-review-list > .candidate-directory-list > .candidate-directory-tabs { margin-top: -20px; }
-.workspace-shell section > .workspace-editorial-heading + .candidate-directory-tabs { margin-top: -20px !important; }
-.workspace-shell div.space-y-6 > .workspace-editorial-heading + .workspace-pipeline-tabs { margin-top: -24px !important; }
+.workspace-shell section > .workspace-editorial-heading ~ .candidate-directory-tabs { margin-top: -20px !important; }
+.workspace-shell .candidate-interviews-page > .workspace-editorial-heading ~ .candidate-directory-tabs { margin-top: -18px !important; }
+.workspace-shell div.space-y-6 > .workspace-editorial-heading ~ .workspace-pipeline-tabs { margin-top: -24px !important; }
 .workspace-shell
   :is(
     .workspace-pipeline-tabs,
