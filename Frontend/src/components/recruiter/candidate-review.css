@@ -719,9 +719,6 @@
 .workspace-shell .candidate-decision-actions .define-select {
   width: 205px;
 }
-.workspace-shell .candidate-decision-actions .browse-apply-button {
-  min-height: 44px;
-}
 .workspace-shell
   .candidate-decision-actions
   .define-select
@@ -1585,11 +1582,6 @@
   .workspace-shell .candidate-profile-modal .candidate-decision-actions .define-select {
     width: 100%;
     min-width: 0;
-  }
-  .workspace-shell .candidate-profile-modal .candidate-decision-actions .browse-apply-button {
-    min-height: 44px;
-    min-width: 0;
-    white-space: normal;
   }
 }
 @media (max-height: 420px) {
