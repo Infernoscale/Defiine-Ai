@@ -1,3 +1,4 @@
+import { MobileTabSelect } from '../ui/MobileTabSelect';
 import { passedScreening } from '../../utils/screening';
 import { WorkspacePageHeading } from './WorkspacePageHeading';
 import { useEffect, useRef, useState } from 'react';
@@ -337,7 +338,8 @@ export function CandidateInterviews({
           </div>
         ))}
       </div>
-      <nav className="browse-collection-tabs" aria-label="Interview filters">
+      <MobileTabSelect label="Interview filters" value={filter} options={([['all','All',upcoming.length+history.length],['upcoming','Upcoming',upcoming.length],['history','History',history.length]] as const).map(([value,label,count])=>({value,label:label+' ('+count+')'}))} onChange={onFilter}/>
+      <nav className="browse-collection-tabs responsive-desktop-tabs" aria-label="Interview filters">
         {(
           [
             ['all', 'All', upcoming.length + history.length],

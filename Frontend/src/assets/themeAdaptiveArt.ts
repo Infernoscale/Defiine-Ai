@@ -1,4 +1,6 @@
 // Centralized theme-adaptive illustration mapping (light-mode paper art + dark-mode cutouts).
+import signupCandidate from './editorial/signup-candidate.webp';
+import signupHiring from './editorial/signup-hiring.webp';
 import loginCandidate from './editorial/login-candidate.webp';
 import browseJobsBanner from './editorial/browse-jobs-banner.webp';
 import applicationReview from './editorial/application-review-editorial.webp';
@@ -17,6 +19,8 @@ import contactSupport from './editorial/contact-support.webp';
 import howHiringTeam from './editorial/how-hiring-team.webp';
 import ctaSeeker from './editorial/cta-seeker.webp';
 
+import darkSignupCandidate from './editorial/dark-cutouts/signup-candidate.webp';
+import darkSignupHiring from './editorial/dark-cutouts/signup-hiring.webp';
 import darkLoginCandidate from './editorial/dark-cutouts/login-candidate.webp';
 import darkBrowseJobsBanner from './editorial/dark-cutouts/browse-jobs-banner.webp';
 import darkApplicationReview from './editorial/dark-cutouts/application-review-editorial.webp';
@@ -36,6 +40,8 @@ import darkHowHiringTeam from './editorial/dark-cutouts/how-hiring-team.webp';
 import darkCtaSeeker from './editorial/dark-cutouts/cta-seeker.webp';
 
 const DARK_CUTOUT_BY_SRC: Record<string, string> = {
+  [signupCandidate]: darkSignupCandidate,
+  [signupHiring]: darkSignupHiring,
   [loginCandidate]: darkLoginCandidate,
   [browseJobsBanner]: darkBrowseJobsBanner,
   [applicationReview]: darkApplicationReview,

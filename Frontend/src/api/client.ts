@@ -441,6 +441,52 @@ export async function fetchRecruiterSharedFile(token: string, applicationId: str
   return blob;
 }
 
+// Coalesce duplicate avatar loads within the active recruiter session. Only
+// missing-photo results are retained, briefly; shared image blobs are not cached.
+let avatarSessionToken = '';
+const pendingAvatars = new Map<string, Promise<Blob | null>>();
+const unavailableAvatars = new Map<string, number>();
+const AVATAR_MISSING_TTL_MS = 60_000;
+
+export function fetchRecruiterAvatar(token: string, applicationId: string): Promise<Blob | null> {
+  if (avatarSessionToken !== token) {
+    avatarSessionToken = token;
+    pendingAvatars.clear();
+    unavailableAvatars.clear();
+  }
+  const now = Date.now();
+  for (const [id, expires] of unavailableAvatars) {
+    if (expires <= now) unavailableAvatars.delete(id);
+  }
+  if (unavailableAvatars.has(applicationId)) return Promise.resolve(null);
+  const pending = pendingAvatars.get(applicationId);
+  if (pending) return pending;
+
+  const controller = new AbortController();
+  const rememberUnavailable = () => {
+    if (avatarSessionToken === token) {
+      unavailableAvatars.set(applicationId, Date.now() + AVATAR_MISSING_TTL_MS);
+    }
+    return null;
+  };
+  const request: Promise<Blob | null> = fetchRecruiterCareerProfile(token, applicationId, controller.signal)
+    .then(({ profile }) => profile?.photo
+      ? fetchRecruiterSharedFile(token, applicationId, 'photo', controller.signal)
+      : rememberUnavailable())
+    .catch(error => {
+      // The photo can be removed or sharing withdrawn after the metadata check.
+      if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
+        return rememberUnavailable();
+      }
+      throw error;
+    })
+    .finally(() => {
+      if (pendingAvatars.get(applicationId) === request) pendingAvatars.delete(applicationId);
+    });
+  pendingAvatars.set(applicationId, request);
+  return request;
+}
+
 export interface JobActivity {saved:string[];recent:string[]}
 export const fetchJobActivity=(token:string,signal:AbortSignal)=>requestJSON<JobActivity>('/api/candidate/job-activity',{token,signal});
 export const updateJobActivity=(token:string,id:string,patch:{saved?:boolean;viewed?:boolean})=>requestJSON<JobActivity>('/api/candidate/job-activity/'+encodeURIComponent(id),{method:'PUT',token,body:JSON.stringify(patch)});

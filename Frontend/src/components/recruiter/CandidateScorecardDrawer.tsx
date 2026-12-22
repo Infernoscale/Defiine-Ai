@@ -1,3 +1,4 @@
+import { MobileTabSelect } from '../ui/MobileTabSelect';
 import { SelectDropdown } from '../ui/SelectDropdown';
 import { SharedProfileIdentity } from "./SharedProfileIdentity";
 import type {ApplicationEmailDelivery} from '../../api/client';
@@ -181,7 +182,7 @@ export function CandidateScorecardDrawer({
   useEffect(()=>{
     if(!isOpen)return;
     const node=dialogRef.current;node?.showModal();
-    return()=>{node?.close();const trigger=returnFocusRef.current;if(trigger?.isConnected)trigger.focus();};
+    return()=>{node?.close();const trigger=returnFocusRef.current;if(trigger?.isConnected)trigger.focus({preventScroll:true});};
   },[isOpen,returnFocusRef]);
 
   const handleStopTurnAudio = () => {
@@ -277,7 +278,7 @@ export function CandidateScorecardDrawer({
   };
 
   const related = candidate ? applications.filter(a=>candidate.applicantId ? a.applicantId===candidate.applicantId : a.id===candidate.id || (token==='preview-recruiter' && a.email.toLowerCase()===candidate.email.toLowerCase())) : [];
-  const selectTab=(next:typeof tab)=>{handleStopTurnAudio();setTab(next);bodyRef.current?.scrollTo?.({top:0});};
+  const selectTab=(next:typeof tab)=>{if(next===tab)return;handleStopTurnAudio();setTab(next);bodyRef.current?.scrollTo?.({top:0});};
   const renderTranscriptTurn=(turn:TranscriptTurn,idx:number)=>{
     const isPlaying=playingTurnId===turn.id;
     return <article className="review-transcript-turn" data-playing={isPlaying} key={turn.id}>
@@ -405,7 +406,8 @@ export function CandidateScorecardDrawer({
 
             {mode==='review'&&decisionError&&<p role="alert" className="profile-error px-5">{decisionError}</p>}
 {mode==='review'&&decisionNotice&&<p role="status" className="px-5">{decisionNotice}</p>}
-            {mode==='review'&&<nav className="candidate-review-tabs" aria-label="Candidate review sections">
+            {mode==='review'&&<MobileTabSelect className="mobile-dialog-tabs" label="Candidate review sections" value={tab} options={([['applications','Applications'],['history','Interview history'],['scorecard','Scorecard'],['notes','Recruiter notes']] as const).map(([value,label])=>({value,label}))} onChange={selectTab}/>}
+            {mode==='review'&&<nav className="candidate-review-tabs responsive-desktop-tabs" aria-label="Candidate review sections">
               {([['applications','Applications'],['history','Interview history'],['scorecard','Scorecard'],['notes','Recruiter notes']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>selectTab(id)}>{label}</button>)}
             </nav>}
             {/* Scrollable Body */}
@@ -807,10 +809,10 @@ export function CandidateScorecardDrawer({
             </div>
               {/* Quick Decision Actions */}
               {mode==='review'&&<div className="candidate-decision-footer">
-                <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.12em] text-[#705b5d]">
+                <span className="text-[13px] font-semibold text-[var(--ws-text)]">
                   Application status
                 </span>
-                <div className="candidate-decision-actions"><SelectDropdown stageColors ariaLabel="Pipeline decision" openUpward value={decisionChoice??candidate.status} disabled={decisionBusy} options={[{value:'Screening passed',label:'Pass screening'},{value:'Hired',label:'Mark hired'},{value:'Shortlisted',label:'Shortlist'},{value:'Advanced',label:'Advance'},{value:'Rejected',label:'Reject'},...(!['Screening passed','Hired','Shortlisted','Advanced','Rejected'].includes(candidate.status)?[{value:candidate.status,label:candidate.status}]:[])]} onChange={value=>setDecisionChoice(value as CandidateStatus)}/><button type="button" className="browse-apply-button" disabled={decisionBusy||!decisionChoice||decisionChoice===candidate.status} onClick={()=>{if(decisionChoice)void decide(decisionChoice)}}>{decisionBusy?'Saving…':'Update status'}</button></div>
+                <div className="candidate-decision-actions"><SelectDropdown stageColors ariaLabel="Pipeline decision" openUpward value={decisionChoice??candidate.status} disabled={decisionBusy} options={[{value:'Screening passed',label:'Pass screening'},{value:'Hired',label:'Mark hired'},{value:'Shortlisted',label:'Shortlist'},{value:'Advanced',label:'Advance'},{value:'Rejected',label:'Reject'},...(!['Screening passed','Hired','Shortlisted','Advanced','Rejected'].includes(candidate.status)?[{value:candidate.status,label:candidate.status}]:[])]} onChange={value=>setDecisionChoice(value as CandidateStatus)}/><GradientButton type="button" variant="primary" size="sm" className="min-h-11 min-w-[88px] whitespace-nowrap" disabled={decisionBusy||!decisionChoice||decisionChoice===candidate.status} onClick={()=>{if(decisionChoice)void decide(decisionChoice)}}>{decisionBusy?'Updating…':'Update'}</GradientButton></div>
               </div>}
       </div>
     </dialog>

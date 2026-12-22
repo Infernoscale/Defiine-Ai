@@ -127,7 +127,7 @@
 .profile-media-dialog { box-sizing:border-box; margin:auto; width:min(760px,calc(100% - 32px)); max-height:calc(100dvh - 32px); overflow:auto; padding:0; border:1px solid var(--account-line,#d5d5d5); border-radius:12px; background:var(--account-surface,#fff); color:var(--account-text,#202020); }
 .profile-media-dialog::backdrop { background:rgb(0 0 0 / .65); }
 .profile-media-dialog-inner { display:grid; gap:18px; padding:20px; }
-.profile-media-dialog-inner>header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.profile-media-dialog-inner>header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-inline:-20px; padding:0 20px 12px; border-bottom:1px solid var(--ws-modal-divider,var(--account-line,#ddd)); }
 .profile-media-dialog-inner>header h2 { font-size:19px; font-weight:650; }
 .profile-media-close { display:grid; place-items:center; width:42px; height:42px; border-radius:7px; }
 .profile-media-close:hover { background:var(--ws-subtle,#eee); }
@@ -227,3 +227,29 @@
 
 .profile-complete-action { width:100%; }
 .profile-activity > div { grid-template-columns:36px minmax(0,1fr); }
+
+@media (max-width: 850px) {
+  .workspace-shell .profile-overview .profile-overview-heading.identity-hero { overflow: visible; }
+  .workspace-shell .profile-overview .profile-overview-heading.identity-hero:has(.define-select-trigger[aria-expanded=true]) { z-index: 2; }
+  .workspace-shell .identity-hero .identity-cover { border-radius: 11px 11px 0 0; }
+  .workspace-shell .identity-hero .identity-cover { height: clamp(112px, 36vw, 165px); }
+  .workspace-shell .identity-hero .identity-cover-view img { object-fit: contain; }
+  .workspace-shell .identity-hero .profile-identity-main { min-width: 0; padding-bottom: 0; }
+  .workspace-shell .identity-hero .identity-avatar-wrap { margin-top: -40px; }
+  .workspace-shell .profile-overview .identity-hero .profile-identity-avatar { width: 80px; height: 80px; }
+  .workspace-shell .identity-hero .identity-copy { min-width: 0; width: 100%; }
+  .workspace-shell .identity-hero .profile-heading-actions {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%; min-width: 0; max-width: 100%; padding: 14px 0 0;
+    gap: 8px;
+  }
+  .workspace-shell .profile-overview .identity-hero .profile-heading-actions > button {
+    width: 100%; min-width: 0; max-width: 100%; min-height: 44px;
+    padding: 9px 8px; font-size: 13px; white-space: normal;
+    line-height: 1.3; justify-content: center; gap: 5px;
+  }
+  .workspace-shell .identity-hero .profile-heading-actions > button svg { flex: none; }
+}
+@media (max-width: 340px) {
+  .workspace-shell .identity-hero .profile-heading-actions { grid-template-columns: minmax(0, 1fr); }
+}
